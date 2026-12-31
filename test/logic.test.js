@@ -48,3 +48,10 @@ test('month ends, typo check, csv', () => {
   assert.equal(L.oddReading('van', 'hr', '2026-03-01', 150, log).dir, 'much lower');
   assert.equal(L.csv([['a,b', 'c"d', null]]), '"a,b","c""d",');
 });
+test('tires count from the date code, not the day they were put on', () => {
+  assert.equal(L.tireDate('2319'), '2019-06-04'); assert.equal(L.tireDate('6019'), null); assert.equal(L.tireDate('12'), null);
+  const t = { id: 't', v: 'tr', months: 48, tire: true, lastDate: '2020-01-01' }, e = { id: 's', v: 'tr', type: 'service', items: ['t'], date: '2025-05-01' };
+  assert.equal(L.status(t, 'date', [], '2026-01-01').state, 'due');
+  assert.equal(L.status(t, 'date', [e], '2026-01-01').dueDate, '2029-05-01');
+  assert.equal(L.status(t, 'date', [{ ...e, tireDate: '2024-03-01' }], '2026-01-01').dueDate, '2028-03-01');
+});

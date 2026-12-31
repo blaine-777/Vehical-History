@@ -21,11 +21,20 @@ const Logic = (() => {
   // When a job was last done: the newest logged service, or the "last done" typed on the job.
   function lastDone(task, log) {
     const c = log.filter(e => e.type === 'service' && e.v === task.v && (e.items || []).includes(task.id))
-      .map(e => ({ meter: e.meter, date: e.date, logged: true }));
+      
+      .sort(byTime).map(e => ({ meter: e.meter, date: (task.tire && e.tireDate) || e.date }));
+    // Tires age from the day they were made, so the newest set counts even if it was not made last.
+    if (task.tire && c.length) return { meter: null, date: c[c.length - 1].date };
     if (has(task.lastMeter) || task.lastDate) c.push({ meter: task.lastMeter, date: task.lastDate });
     const m = c.filter(x => has(x.meter)).sort((a, b) => b.meter - a.meter)[0];
     const d = c.filter(x => x.date).map(x => x.date).sort().pop();
     return m || d ? { meter: m ? m.meter : null, date: d || null } : null;
+  }
+
+  // '2319' on a sidewall is week 23 of 2019. Returns that week's first day, or null.
+  function tireDate(code) {
+    const m = /^(\d\d)(\d\d)$/.exec(code); if (!m || +m[1] < 1 || +m[1] > 53) return null;
+    return iso(new Date(2000 + +m[2], 0, 1 + (+m[1] - 1) * 7));
   }
 
   // state: off | unset (never told when it was last done) | noreading | due | soon | ok
@@ -88,6 +97,6 @@ const Logic = (() => {
   const cell = x => { const s = x == null ? '' : String(x); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const csv = rows => rows.map(r => r.map(cell).join(',')).join('\r\n');
 
-  return { iso, parse, days, addMonths, current, lastDone, status, fuel, oddReading, csv, byTime, has };
+  return { iso, parse, days, addMonths, current, lastDone, status, fuel, oddReading, tireDate, csv, byTime, has };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

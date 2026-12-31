@@ -5,9 +5,11 @@ const today = () => Logic.iso(new Date());
 const num = (n, d = 0) => Number(n).toLocaleString('en-US', { maximumFractionDigits: d });
 const money = n => Number(n).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const day = s => Logic.parse(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-const U = v => v.unit === 'hr' ? 'hours' : 'miles';
+const U = v => v.unit === 'hr' ? 'hours' : v.unit === 'mi' ? 'miles' : '';
+const metered = v => v.unit !== 'date'; // a trailer has no meter, so its jobs go by date alone
 const amt = (n, v) => `${num(n, v.unit === 'hr' ? 1 : 0)} ${U(v)}`;
 const has = Logic.has;
+const idName = v => v.art === 'boat' ? 'Hull ID' : v.unit === 'mi' || v.art === 'trailer' ? 'VIN' : 'Serial number';
 
 let db = null, downloads = null, assets = null, dlg = null, note = '', shown = false;
 const data = { vehicles: [], jobs: [], log: [], parts: [], photos: [] }, got = {};
@@ -20,7 +22,7 @@ const COMMON = {
   work: ['Battery', 'Belts', 'Brake pads and rotors', 'Engine oil and filter', 'Air filter', 'Fuel filter', 'Hoses', 'Lights', 'Tires', 'Wiper blades', 'Welding or body repair'],
   by: ['Me', 'Dealer', 'Local shop'],
   parts: ['Engine oil', 'Oil filter', 'Air filter', 'Fuel filter', 'Coolant', 'Grease', 'Hydraulic fluid', 'Spark plugs', 'Blades', 'Battery'],
-  label: ['VIN plate', 'Model and serial number plate', 'Engine label', 'Door sticker', 'Receipt', 'Odometer or hour meter'],
+  label: ['VIN plate', 'Model and serial number plate', 'Hull ID plate', 'Motor serial number plate', 'Trailer VIN plate', 'Tire date code', 'Engine label', 'Door sticker', 'Receipt', 'Odometer or hour meter'],
   place: [], fuelType: ['Regular gas', 'Mid-grade gas', 'Premium gas', 'Ethanol-free gas', 'Diesel', 'Off-road diesel'],
 };
 const uniq = a => [...new Map(a.filter(Boolean).map(x => [x.trim().toLowerCase(), x.trim()])).values()].sort((a, b) => a.localeCompare(b));
@@ -35,9 +37,12 @@ const ART = {
   mower: `<path d="M66 60V14H74V60Z" fill="var(--dk)"/><path d="M44 62H92L88 44Q70 36 48 42Z" fill="var(--dk)"/><path d="M50 74H170L188 82V88H60Z" fill="#f26a1b"/><path d="M88 62H140Q152 62 158 74H84Z" fill="#d4560d"/><path d="M92 60V34Q92 28 98 28H103L107 54H136V62H92Z" fill="var(--dk)"/><path d="M140 72L132 36H146" stroke="var(--dk)" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M96 84H176L182 95H92Z" fill="#c74e0a"/><path d="M186 78H200V88" stroke="var(--dk)" stroke-width="5" fill="none"/>${wheel(66, 25, '#e9e9e6')}${wheel(200, 11, '#e9e9e6')}`,
   tractor: `<path d="M64 66L38 26L16 44L12 66" stroke="#e8590c" stroke-width="7" fill="none" stroke-linejoin="round"/><path d="M4 64H20L24 80Q12 86 4 78Z" fill="var(--dk)"/><path d="M80 62V8H86V62Z" fill="var(--dk)"/><path d="M62 66H126L128 46H172Q184 48 184 62V76H62Z" fill="#f26a1b"/><path d="M128 58H184V62H128Z" fill="#c74e0a"/><path d="M92 58V38H98L101 52H116V58Z" fill="var(--dk)"/><path d="M126 46L118 34" stroke="var(--dk)" stroke-width="4" stroke-linecap="round"/><path d="M150 46V26H154V46Z" fill="var(--dk)"/><path d="M124 70L140 40L196 58L208 84" stroke="#d4560d" stroke-width="7" fill="none" stroke-linejoin="round"/><path d="M204 76L214 74Q210 90 232 97L206 100Q198 90 204 76Z" fill="var(--dk)"/>${wheel(100, 29, '#f7f2e8')}${wheel(168, 17, '#f7f2e8')}`,
 };
+ART.boat = `<path d="M22 60Q120 66 224 48L206 82Q200 90 188 90H34Q26 90 25 82Z" fill="#5f7a55"/><path d="M22 60Q120 66 224 48L222 54Q120 72 23 67Z" fill="#c9cdd0"/><path d="M25 82H206Q200 90 188 90H34Q26 90 25 82Z" fill="#48603f"/><path d="M92 62V40H122L128 62Z" fill="#c9cdd0"/><path d="M118 40L126 26" stroke="var(--dk)" stroke-width="3" stroke-linecap="round"/><path d="M66 62V46H82V62ZM60 62V32H66V62Z" fill="var(--dk)"/><path d="M4 34Q6 26 16 26H24Q31 28 30 38V52H6Z" fill="var(--dk)"/><path d="M10 52H24V88H34V93H22L18 102H10Z" fill="#8a8f94"/><path d="M0 97Q20 92 40 97T80 97T120 97T160 97T200 97T240 97V108H0Z" fill="#3f8fb0"/>`;
+ART.trailer = `<path d="M14 84H176L228 90" stroke="#8a8f94" stroke-width="7" fill="none" stroke-linejoin="round"/><path d="M222 84H236V94H222Z" fill="var(--dk)"/><path d="M200 88V60H208V88Z" fill="#8a8f94"/><path d="M196 52H212V62H196Z" fill="var(--dk)"/><path d="M22 84V70H30V84M150 84V72H158V84" fill="#8a8f94"/><path d="M18 64H162V71H18Z" fill="#3f6f9a"/><path d="M10 74H16V88H10Z" fill="#c22"/><path d="M44 82Q46 58 72 58T100 82H92Q90 66 72 66T52 82Z" fill="var(--dk)"/>${wheel(72, 17)}`;
 const art = v => `<svg viewBox="0 0 240 110" role="img" aria-label="Drawing of ${esc(v.name)}"><path d="M0 105H240" stroke="var(--line)" stroke-width="2"/>${ART[v.art] || ART.van}</svg>`;
 
 function odo(v) {
+  if (!metered(v)) return '';
   const c = Logic.current(v.id, data.log);
   if (!c) return `<button data-do="reading" data-v="${esc(v.id)}" class="go">Enter current ${U(v)}</button>`;
   const hr = v.unit === 'hr', s = hr ? c.meter.toFixed(1).replace('.', '') : String(Math.round(c.meter)), all = s.padStart(hr ? 5 : 6, '0');
@@ -63,7 +68,7 @@ function jobRow({ j, s }, withName) {
 
 function home() {
   const all = ranked(data.jobs.filter(j => veh(j.v))), need = all.filter(x => x.s.state === 'due' || x.s.state === 'soon');
-  const due = need.filter(x => x.s.state === 'due').length, blank = data.vehicles.filter(v => !Logic.current(v.id, data.log)).length;
+  const due = need.filter(x => x.s.state === 'due').length, blank = data.vehicles.filter(v => metered(v) && !Logic.current(v.id, data.log)).length;
   const line = blank ? `Enter a reading for ${blank === 1 ? 'one more machine' : blank + ' machines'} to start the reminders.` : due ? `${due} ${due === 1 ? 'job is' : 'jobs are'} due now.` : need.length ? `Nothing overdue. ${need.length} coming up.` : 'Nothing is due.';
   $('#head').innerHTML = `<h1>Vehicle log</h1><p>${line}</p>`;
   $('#main').innerHTML = `${note ? `<section><p class="err">${esc(note)}</p></section>` : ''}
@@ -115,10 +120,11 @@ function partsTab(v) {
 let tab = 'jobs';
 function machine(v) {
   $('#head').innerHTML = `<button class="text" data-go="">All machines</button><h1>${esc(v.name)}</h1><p>${esc(v.detail || '')}</p>`;
-  const T = { jobs: 'Schedule', history: 'Work done', fuel: 'Fuel', parts: 'Parts' }, js = ranked(jobsOf(v)), un = js.filter(x => x.s.state === 'unset').length, c = Logic.current(v.id, data.log);
-  $('#main').innerHTML = `<section><div class="cards"><div class="card">${art(v)}</div><div class="card">${odo(v)}<p>${v.model ? `Model: ${esc(v.model)}<br>` : ''}${v.unit === 'mi' ? 'VIN' : 'Serial number'}: ${v.vin ? esc(v.vin) : '<span class="soft">not entered</span>'}${[['engine', 'Engine'], ['oil', 'Oil'], ['tires', 'Tires'], ['fuelType', 'Fuel']].map(([k, l]) => v[k] ? `<br>${l}: ${esc(v[k])}` : '').join('')}</p><button data-do="vehicle" data-id="${esc(v.id)}">${v.vin ? 'Edit details' : `Add ${v.unit === 'mi' ? 'VIN' : 'model and serial number'}`}</button></div></div></section>
+  if (!metered(v) && tab === 'fuel') tab = 'jobs';
+  const T = { jobs: 'Schedule', history: 'Work done', fuel: 'Fuel', parts: 'Parts' }, js = ranked(jobsOf(v)), un = js.filter(x => x.s.state === 'unset' && !x.j.tire).length, c = Logic.current(v.id, data.log);
+  $('#main').innerHTML = `<section><div class="cards"><div class="card">${art(v)}</div><div class="card">${odo(v)}<p>${v.model ? `Model: ${esc(v.model)}<br>` : ''}${idName(v)}: ${v.vin ? esc(v.vin) : '<span class="soft">not entered</span>'}${[['engine', 'Engine'], ['engineSerial', 'Engine serial number'], ['oil', 'Oil'], ['tires', 'Tires'], ['fuelType', 'Fuel']].map(([k, l]) => v[k] ? `<br>${l}: ${esc(v[k])}` : '').join('')}</p><button data-do="vehicle" data-id="${esc(v.id)}">${v.vin ? 'Edit details' : `Add ${v.art === 'boat' ? 'hull ID and motor details' : idName(v) === 'VIN' ? 'VIN' : 'model and serial number'}`}</button></div></div></section>
   ${photos(v)}
-  <nav class="tabs" role="tablist">${Object.keys(T).map(k => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${T[k]}</button>`).join('')}</nav>
+  <nav class="tabs" role="tablist">${Object.keys(T).filter(k => k !== 'fuel' || metered(v)).map(k => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${T[k]}</button>`).join('')}</nav>
   ${tab === 'jobs' ? `<section>${un && c ? `<p>${un} ${un === 1 ? 'job has' : 'jobs have'} no “last done” yet. Set each one, or count them all from today’s reading.</p><p style="margin:10px 0"><button data-do="startall" data-v="${esc(v.id)}">Count all from ${amt(c.meter, v)}</button></p>` : ''}<ul>${js.map(x => jobRow(x)).join('') || '<li class="soft">No scheduled jobs yet.</li>'}</ul><button data-do="job" data-v="${esc(v.id)}">Add a scheduled job</button></section>`
   : tab === 'history' ? `<section><label>Search work done<input id="find" type="search" value="${esc(find)}"></label><ul id="hist" style="margin-top:14px">${history(v)}</ul></section>` : tab === 'parts' ? `<section>${partsTab(v)}</section>` : `<section>${fuelTab(v)}</section>`}`;
 }
@@ -137,10 +143,12 @@ const F = {
   date: (x = '') => `<label>Date<input type="date" id="f-date" required max="${today()}" value="${esc(x || today())}"></label>`,
   n: (id, label, x, o = '') => `<label>${label}<input id="f-${id}" inputmode="decimal" autocomplete="off" value="${esc(x ?? '')}" ${o}></label>`,
   t: (id, label, x, o = '') => `<label>${label}<input id="f-${id}" autocomplete="off" value="${esc(x ?? '')}" ${o}></label>`,
+  meter: (v, x) => `<label id="mbox"${metered(v) ? '' : ' hidden'}><span>Reading (<span data-unit>${U(v)}</span>)</span><input id="f-meter" inputmode="decimal" autocomplete="off" value="${esc(x ?? '')}"></label>`,
+  code: `<label>Tire date code<input id="f-code" inputmode="numeric" maxlength="4" placeholder="2319" autocomplete="off"></label><p class="hint">The last 4 digits of the DOT number on the sidewall. 2319 means week 23 of 2019.</p>`,
   note: x => `<label>Notes<textarea id="f-note" rows="2">${esc(x ?? '')}</textarea></label>`,
   // A drop-down that remembers: "Type a new one" opens a box, and the saved value is listed next time.
   pick: (id, label, list, x, blank = 'Choose one') => { const l = x ? uniq([...list, x]) : list; return `<label>${label}<select id="f-${id}" data-pick><option value="">${blank}</option>${l.map(o => `<option${o === x ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="+new">Type a new one…</option></select></label><label hidden>New choice for “${label.toLowerCase()}”<input id="f-${id}-new" autocomplete="off"></label>`; },
-  veh: x => `<label>Machine<select id="f-v">${data.vehicles.map(v => `<option value="${esc(v.id)}"${v.id === x ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>`,
+  veh: (x, all) => `<label>Machine<select id="f-v">${data.vehicles.filter(v => all || metered(v)).map(v => `<option value="${esc(v.id)}"${v.id === x ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>`,
 };
 const val = id => $('#f-' + id)?.value.trim() ?? '';
 const picked = id => val(id) === '+new' ? val(id + '-new') : val(id);
@@ -153,7 +161,12 @@ function number(id, label, need) {
 const clean = o => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== null && x !== '' && x !== undefined));
 const dateVal = () => { const d = val('date'); if (!/^\d{4}-\d\d-\d\d$/.test(d)) throw Error('Enter the date.'); if (d > today()) throw Error('That date is in the future.'); return d; };
 
+function tireCode() {
+  const c = val('code'); if (!c) return null;
+  const d = Logic.tireDate(c); if (!d || d > today()) throw Error('A tire date code is 4 digits: the week, then the year, like 2319.'); return d;
+}
 function chips() {
+  $('#tirebox').hidden = !dlg.jobs.some(x => data.jobs.find(j => j.id === x.id)?.tire);
   $('#chips').innerHTML = dlg.jobs.map((x, i) => `<div class="chip"><span>${esc(x.name)}</span><button type="button" data-drop="${i}" aria-label="Remove ${esc(x.name)}">Remove</button></div>`).join('');
 }
 function jobMenu() {
@@ -167,45 +180,48 @@ function addTyped() {
   $('#f-jobs-new').value = ''; $('#newjob').hidden = true; chips(); jobMenu();
 }
 
-const entry = (e, a) => { const v = veh(e?.v || a.v || here()?.id) || data.vehicles[0]; return { e: e || {}, v }; };
+const entry = (e, a, k) => { let v = veh(e?.v || a.v || here()?.id) || data.vehicles[0]; if (k && !metered(v)) v = data.vehicles.find(metered) || v; return { e: e || {}, v }; };
 const KIND = {
   fuel: {
     title: a => a.id ? 'Edit fuel' : 'Add fuel',
-    html(a) { const { e, v } = entry(data.log.find(x => x.id === a.id), a); return F.veh(v.id) + `<div class="two">${F.date(e.date)}${F.n('meter', `Reading (<span data-unit>${U(v)}</span>)`, e.meter)}</div><div class="two">${F.n('gallons', 'Gallons', e.gallons)}${F.n('cost', 'Total cost ($)', e.cost)}</div>${F.pick('fuelType', 'Fuel type', choices('fuelType'), a.id ? e.fuelType : v.fuelType)}${F.pick('place', 'Where you filled up', choices('place'), e.place)}<label class="ck"><input type="checkbox" id="f-full" ${e.full === false ? '' : 'checked'}>Filled the tank to full</label><label class="ck"><input type="checkbox" id="f-missed" ${e.missed ? 'checked' : ''}>I skipped logging a fill-up before this</label>${F.note(e.note)}`; },
+    html(a) { const { e, v } = entry(data.log.find(x => x.id === a.id), a, true); return F.veh(v.id) + `<div class="two">${F.date(e.date)}${F.meter(v, e.meter)}</div><div class="two">${F.n('gallons', 'Gallons', e.gallons)}${F.n('cost', 'Total cost ($)', e.cost)}</div>${F.pick('fuelType', 'Fuel type', choices('fuelType'), a.id ? e.fuelType : v.fuelType)}${F.pick('place', 'Where you filled up', choices('place'), e.place)}<label class="ck"><input type="checkbox" id="f-full" ${e.full === false ? '' : 'checked'}>Filled the tank to full</label><label class="ck"><input type="checkbox" id="f-missed" ${e.missed ? 'checked' : ''}>I skipped logging a fill-up before this</label>${F.note(e.note)}`; },
     read: () => ({ type: 'fuel', v: val('v'), date: dateVal(), meter: number('meter', 'the reading', true), gallons: number('gallons', 'gallons', true), cost: number('cost', 'the cost'), fuelType: picked('fuelType'), place: picked('place'), full: $('#f-full').checked, missed: $('#f-missed').checked || null, note: val('note') }),
   },
   service: {
     title: a => a.id ? 'Edit work' : 'Log work',
-    html(a) { const { e, v } = entry(data.log.find(x => x.id === a.id), a); return F.veh(v.id) + `<fieldset><label>Work done<select id="f-jobs"></select></label><div id="newjob" class="row" hidden><input id="f-jobs-new" class="grow" style="width:auto" aria-label="Type the work done" placeholder="Type the work done"><button type="button" data-addjob>Add</button></div><div id="chips" style="display:grid;gap:6px"></div></fieldset><div class="two">${F.date(e.date)}${F.n('meter', `Reading (<span data-unit>${U(v)}</span>)`, e.meter)}</div>${F.pick('parts', 'Parts or fluid used', choices('parts'), e.parts)}${F.pick('by', 'Done by', choices('by'), e.by)}${F.n('cost', 'Cost ($)', e.cost)}${F.note(e.note)}`; },
+    html(a) { const { e, v } = entry(data.log.find(x => x.id === a.id), a); return F.veh(v.id, true) + `<fieldset><label>Work done<select id="f-jobs"></select></label><div id="newjob" class="row" hidden><input id="f-jobs-new" class="grow" style="width:auto" aria-label="Type the work done" placeholder="Type the work done"><button type="button" data-addjob>Add</button></div><div id="chips" style="display:grid;gap:6px"></div></fieldset><div id="tirebox" hidden>${F.code}</div><div class="two">${F.date(e.date)}${F.meter(v, e.meter)}</div>${F.pick('parts', 'Parts or fluid used', choices('parts'), e.parts)}${F.pick('by', 'Done by', choices('by'), e.by)}${F.n('cost', 'Cost ($)', e.cost)}${F.note(e.note)}`; },
     after(a) {
       const e = data.log.find(x => x.id === a.id);
       dlg.jobs = dlg.jobs || (e ? [...(e.items || []).map(id => ({ id, name: data.jobs.find(j => j.id === id)?.name || e.names?.[id] || 'Removed job' })), ...(e.other || []).map(name => ({ name }))] : a.job ? data.jobs.filter(j => j.id === a.job).map(j => ({ id: j.id, name: j.name })) : []);
       chips(); jobMenu();
     },
-    read() {
+    read(a) {
       addTyped(); if (!dlg.jobs.length) throw Error('Choose the work you did.');
       const sch = dlg.jobs.filter(x => x.id);
-      return { type: 'service', v: val('v'), date: dateVal(), meter: number('meter', 'the reading', true), items: sch.map(x => x.id), names: Object.fromEntries(sch.map(x => [x.id, x.name])), other: dlg.jobs.filter(x => !x.id).map(x => x.name), parts: picked('parts'), by: picked('by'), cost: number('cost', 'the cost'), note: val('note') };
+      const tire = sch.some(x => data.jobs.find(j => j.id === x.id)?.tire), old = data.log.find(x => x.id === a?.id);
+      return { type: 'service', v: val('v'), date: dateVal(), meter: metered(veh(val('v'))) ? number('meter', 'the reading', true) : null, tireDate: tire ? tireCode() || old?.tireDate : null, items: sch.map(x => x.id), names: Object.fromEntries(sch.map(x => [x.id, x.name])), other: dlg.jobs.filter(x => !x.id).map(x => x.name), parts: picked('parts'), by: picked('by'), cost: number('cost', 'the cost'), note: val('note') };
     },
   },
   reading: {
     title: a => a.id ? 'Edit reading' : 'Enter a reading',
-    html(a) { const { e, v } = entry(data.log.find(x => x.id === a.id), a); return F.veh(v.id) + F.n('meter', `Current <span data-unit>${U(v)}</span>`, e.meter) + F.date(e.date); },
+    html(a) { const { e, v } = entry(data.log.find(x => x.id === a.id), a, true); return F.veh(v.id) + F.n('meter', `Current <span data-unit>${U(v)}</span>`, e.meter) + F.date(e.date); },
     read: () => ({ type: 'reading', v: val('v'), date: dateVal(), meter: number('meter', 'the reading', true) }),
   },
   last: {
     title: () => 'When was it last done?',
-    html(a) { const j = data.jobs.find(j => j.id === a.id), v = veh(j.v), c = Logic.current(v.id, data.log); return `<p>${esc(j.name)}, ${esc(v.name)}</p>${F.n('lastMeter', `${U(v)[0].toUpperCase() + U(v).slice(1)} when last done`, j.lastMeter)}<label>Date last done<input type="date" id="f-lastDate" max="${today()}" value="${esc(j.lastDate || '')}"></label><p class="hint">A close guess is fine.${c ? '' : ' If you don’t know, enter a current reading first.'}</p>${c ? `<button type="button" data-fromnow="${c.meter}">I don’t know, count from now</button>` : ''}`; },
+    html(a) { const j = data.jobs.find(j => j.id === a.id), v = veh(j.v), c = Logic.current(v.id, data.log); if (j.tire) return `<p>${esc(j.name)}, ${esc(v.name)}</p>${F.code}<label>Or the date they were put on<input type="date" id="f-lastDate" max="${today()}" value="${esc(j.lastDate || '')}"></label>`;
+      if (!metered(v)) return `<p>${esc(j.name)}, ${esc(v.name)}</p><label>Date last done<input type="date" id="f-lastDate" max="${today()}" value="${esc(j.lastDate || '')}"></label><p class="hint">A close guess is fine.</p>`;
+      return `<p>${esc(j.name)}, ${esc(v.name)}</p>${F.n('lastMeter', `${U(v)[0].toUpperCase() + U(v).slice(1)} when last done`, j.lastMeter)}<label>Date last done<input type="date" id="f-lastDate" max="${today()}" value="${esc(j.lastDate || '')}"></label><p class="hint">A close guess is fine.${c ? '' : ' If you don’t know, enter a current reading first.'}</p>${c ? `<button type="button" data-fromnow="${c.meter}">I don’t know, count from now</button>` : ''}`; },
     read(a) {
-      const j = data.jobs.find(j => j.id === a.id), m = number('lastMeter', 'the reading'), d = val('lastDate');
-      if (m === null && !d) throw Error('Enter a reading, a date or both.');
+      const j = data.jobs.find(j => j.id === a.id), m = number('lastMeter', 'the reading'), d = (j.tire && tireCode()) || val('lastDate');
+      if (m === null && !d) throw Error($('#f-lastMeter') ? 'Enter a reading, a date or both.' : j.tire ? 'Enter the date code or a date.' : 'Enter the date.');
       if (has(j.every) && m === null && !has(j.months)) throw Error(`This job goes by ${U(veh(j.v))}, so enter that reading.`);
       const { id, ...rest } = j; return { ...rest, lastMeter: m, lastDate: d };
     },
   },
   job: {
     title: a => a.id ? 'Edit scheduled job' : 'Add a scheduled job',
-    html(a) { const j = data.jobs.find(j => j.id === a.id) || {}, v = veh(j.v || a.v); return `<p>${esc(v.name)}</p>${a.id ? F.t('name', 'Job', j.name) : F.pick('name', 'Job', otherWork(v))}<div class="two">${F.n('every', `Every how many ${U(v)}`, j.every)}${F.n('months', 'Or how many months', j.months)}</div><p class="hint">Whichever comes first. Leave one blank if it doesn’t apply.</p><div class="two">${F.n('lastMeter', `Last done at (${U(v)})`, j.lastMeter)}<label>Last done on<input type="date" id="f-lastDate" max="${today()}" value="${esc(j.lastDate || '')}"></label></div>${F.note(j.note)}<label class="ck"><input type="checkbox" id="f-on" ${j.on === false ? '' : 'checked'}>Remind me about this job</label>`; },
+    html(a) { const j = data.jobs.find(j => j.id === a.id) || {}, v = veh(j.v || a.v); return `<p>${esc(v.name)}</p>${a.id ? F.t('name', 'Job', j.name) : F.pick('name', 'Job', otherWork(v))}${metered(v) ? `<div class="two">${F.n('every', `Every how many ${U(v)}`, j.every)}${F.n('months', 'Or how many months', j.months)}</div><p class="hint">Whichever comes first. Leave one blank if it doesn’t apply.</p>` : F.n('months', 'Every how many months', j.months)}<div${metered(v) ? ' class="two"' : ''}>${metered(v) ? F.n('lastMeter', `Last done at (${U(v)})`, j.lastMeter) : ''}<label>Last done on<input type="date" id="f-lastDate" max="${today()}" value="${esc(j.lastDate || '')}"></label></div>${F.note(j.note)}<label class="ck"><input type="checkbox" id="f-on" ${j.on === false ? '' : 'checked'}>Remind me about this job</label>`; },
     read(a) {
       const j = data.jobs.find(j => j.id === a.id) || {}, name = a.id ? val('name') : picked('name'), every = number('every', 'the interval'), months = number('months', 'the months');
       if (!name) throw Error('Name the job.'); if (!every && !months) throw Error('Enter how often it is due.');
@@ -215,7 +231,7 @@ const KIND = {
   },
   part: {
     title: a => a.id ? 'Edit part' : 'Add a part',
-    html(a) { const p = data.parts.find(p => p.id === a.id) || {}, v = veh(p.v || a.v); return `<p>${esc(v.name)}</p>${F.pick('name', 'Part', choices('parts'), p.name)}<div class="two">${F.t('number', 'Part number', p.number)}${F.t('serial', 'Serial number', p.serial)}</div>${F.pick('brand', 'Brand', uniq(data.parts.map(p => p.brand)), p.brand)}${F.pick('where', 'Where you got it', uniq(data.parts.map(p => p.where)), p.where)}${F.n('cost', 'Cost ($)', p.cost)}<div class="two"><label>Date put on<input type="date" id="f-pdate" max="${today()}" value="${esc(p.date || '')}"></label>${F.n('meter', `Put on at (${U(v)})`, p.meter)}</div>${F.note(p.note)}`; },
+    html(a) { const p = data.parts.find(p => p.id === a.id) || {}, v = veh(p.v || a.v); return `<p>${esc(v.name)}</p>${F.pick('name', 'Part', choices('parts'), p.name)}<div class="two">${F.t('number', 'Part number', p.number)}${F.t('serial', 'Serial number', p.serial)}</div>${F.pick('brand', 'Brand', uniq(data.parts.map(p => p.brand)), p.brand)}${F.pick('where', 'Where you got it', uniq(data.parts.map(p => p.where)), p.where)}${F.n('cost', 'Cost ($)', p.cost)}<div class="two"><label>Date put on<input type="date" id="f-pdate" max="${today()}" value="${esc(p.date || '')}"></label>${metered(v) ? F.n('meter', `Put on at (${U(v)})`, p.meter) : ''}</div>${F.note(p.note)}`; },
     read(a) {
       const name = picked('name'), date = val('pdate'); if (!name) throw Error('Choose the part.'); if (date > today()) throw Error('That date is in the future.');
       return { v: data.parts.find(p => p.id === a.id)?.v || a.v, name, number: val('number'), serial: val('serial'), brand: picked('brand'), where: picked('where'), cost: number('cost', 'the cost'), date, meter: number('meter', 'the reading'), note: val('note') };
@@ -232,13 +248,13 @@ const KIND = {
   },
   vehicle: {
     title: a => a.id ? 'Machine details' : 'Add a machine',
-    html(a) { const v = veh(a.id) || {}, sel = (id, l, os, x) => `<label>${l}<select id="f-${id}">${os.map(([k, t]) => `<option value="${k}"${k === x ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`; return F.t('name', 'Name', v.name) + F.t('detail', 'Year and make', v.detail) + F.t('model', 'Model number or trim', v.model) + F.t('vin', 'VIN or serial number', v.vin, 'autocapitalize="characters" spellcheck="false"') + F.t('engine', 'Engine', v.engine) + `<div class="two">${F.t('oil', 'Oil type and amount', v.oil)}${F.t('tires', 'Tire size', v.tires)}</div>` + `<div class="two">${sel('unit', 'Tracked by', [['mi', 'Miles'], ['hr', 'Hours']], v.unit)}${sel('art', 'Picture', [['van', 'Van or car'], ['truck', 'Truck'], ['mower', 'Mower'], ['tractor', 'Tractor']], v.art)}</div>` + F.pick('fuelType', 'Usual fuel', choices('fuelType'), v.fuelType) + F.note(v.note); },
+    html(a) { const v = veh(a.id) || {}, sel = (id, l, os, x) => `<label>${l}<select id="f-${id}">${os.map(([k, t]) => `<option value="${k}"${k === x ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`; return F.t('name', 'Name', v.name) + F.t('detail', 'Year and make', v.detail) + F.t('model', 'Model number or trim', v.model) + F.t('vin', v.id ? idName(v) : 'VIN, hull ID or serial number', v.vin, 'autocapitalize="characters" spellcheck="false"') + F.t('engine', 'Engine or motor model', v.engine) + F.t('engineSerial', 'Engine or motor serial number', v.engineSerial) + `<div class="two">${F.t('oil', 'Oil type and amount', v.oil)}${F.t('tires', 'Tire size', v.tires)}</div>` + `<div class="two">${sel('unit', 'Tracked by', [['mi', 'Miles'], ['hr', 'Hours'], ['date', 'Dates only']], v.unit)}${sel('art', 'Picture', [['van', 'Van or car'], ['truck', 'Truck'], ['mower', 'Mower'], ['tractor', 'Tractor'], ['boat', 'Boat'], ['trailer', 'Trailer']], v.art)}</div>` + F.pick('fuelType', 'Usual fuel', choices('fuelType'), v.fuelType) + F.note(v.note); },
     read(a) {
       const v = veh(a.id) || { order: data.vehicles.length + 1 }, name = val('name'), vin = val('vin').toUpperCase(), unit = val('unit');
       if (!name) throw Error('Give it a name.');
-      const { id, ...rest } = v; return { ...rest, name, detail: val('detail'), model: val('model'), vin, unit, engine: val('engine'), oil: val('oil'), tires: val('tires'), art: val('art'), fuelType: picked('fuelType'), note: val('note') };
+      const { id, ...rest } = v; return { ...rest, name, detail: val('detail'), model: val('model'), vin, unit, engine: val('engine'), engineSerial: val('engineSerial'), oil: val('oil'), tires: val('tires'), art: val('art'), fuelType: picked('fuelType'), note: val('note') };
     },
-    warn(o) { return o.unit === 'mi' && o.vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(o.vin) ? 'A VIN has 17 letters and numbers, with no I, O or Q. Check it, or tap Save again to keep it as typed.' : ''; },
+    warn(o) { return o.unit === 'mi' && o.art !== 'boat' && o.vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(o.vin) ? 'A VIN has 17 letters and numbers, with no I, O or Q. Check it, or tap Save again to keep it as typed.' : ''; },
   },
 };
 const COL = { fuel: 'log', service: 'log', reading: 'log', last: 'jobs', job: 'jobs', part: 'parts', photo: 'photos', vehicle: 'vehicles' };
@@ -260,7 +276,7 @@ async function save() {
   const { kind, args } = dlg, k = KIND[kind]; let o;
   try { o = k.read(args); } catch (e) { return fail(e.message); }
   let w = k.warn?.(o) || '';
-  if (COL[kind] === 'log') { const b = Logic.oddReading(o.v, veh(o.v).unit, o.date, o.meter, data.log, args.id); if (b) w = `That is ${b.dir} than the ${amt(b.than.meter, veh(o.v))} logged on ${day(b.than.date)}. Check it, or tap Save again to keep it.`; }
+  if (COL[kind] === 'log' && has(o.meter)) { const b = Logic.oddReading(o.v, veh(o.v).unit, o.date, o.meter, data.log, args.id); if (b) w = `That is ${b.dir} than the ${amt(b.than.meter, veh(o.v))} logged on ${day(b.than.date)}. Check it, or tap Save again to keep it.`; }
   if (w && dlg.sure !== w) { dlg.sure = w; return fail(w); }
   $('#save').disabled = true;
   try {
@@ -285,7 +301,7 @@ let tt; function toast(m, undo) {
   tt = setTimeout(() => t.hidden = true, undo ? 9000 : 3500);
 }
 async function startAll(vid) {
-  const v = veh(vid), c = Logic.current(vid, data.log), js = jobsOf(v).filter(j => statusOf(j).state === 'unset');
+  const v = veh(vid), c = Logic.current(vid, data.log), js = jobsOf(v).filter(j => statusOf(j).state === 'unset' && !j.tire);
   const set = async (f) => { for (const { id, ...j } of js) await put('jobs', id, f(j)); };
   try { await set(j => ({ ...j, lastMeter: c.meter, lastDate: c.date })); toast(`${js.length} jobs now count from ${amt(c.meter, v)}`, () => set(j => j)); } catch (e) { toast(oops(e)); }
 }
@@ -316,7 +332,7 @@ $('#dlg').addEventListener('change', e => {
   const t = e.target;
   if ('pick' in t.dataset) { const n = t.parentElement.nextElementSibling; n.hidden = t.value !== '+new'; if (!n.hidden) n.querySelector('input').focus(); }
   if (t.id === 'f-v') {
-    const v = veh(t.value), u = $('#dlg [data-unit]'); if (u) u.textContent = U(v);
+    const v = veh(t.value), u = $('#dlg [data-unit]'); if (u) u.textContent = U(v); if ($('#mbox')) $('#mbox').hidden = !metered(v);
     if (dlg.kind === 'fuel' && v.fuelType) $('#f-fuelType').value = v.fuelType;
     if (dlg.kind === 'service') { // scheduled jobs belong to one machine, so match them by name on the new one
       dlg.jobs = dlg.jobs.map(x => { const j = jobsOf(v).find(j => j.name === x.name); return j ? { id: j.id, name: j.name } : { name: x.name }; }); chips(); jobMenu();
