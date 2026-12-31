@@ -13,6 +13,7 @@ h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:70
 h1{font-size:40px}h2{font-size:28px}h3{font-size:22px}p{margin:0}
 .w{max-width:1100px;margin:auto;padding:0 max(4vw,16px)}
 header{background:var(--band);color:#17181a;padding:22px 0}
+header{position:relative}#ver{position:absolute;top:8px;right:max(4vw,16px)}
 header p{font-weight:500;font-size:17px;margin-top:6px}
 section{padding:26px 0 6px}section>h2{margin-bottom:12px}
 button,select,input,textarea{font:inherit;color:inherit}
@@ -52,11 +53,12 @@ input,select,textarea{width:100%;min-height:46px;border:1.5px solid light-dark(#
 #toast{position:fixed;inset:auto 16px 86px;margin:auto;max-width:460px;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 8px 6px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:9}#toast button{background:none;text-decoration:underline}
 [hidden]{display:none!important}
 </style></head><body>
-<header><div class="w" id="head"><h1>Vehicle log</h1><p>Opening your log…</p></div></header>
+<header><button id="ver" class="text"></button><div class="w" id="head"><h1>Vehicle log</h1><p>Opening your log…</p></div></header>
 <main class="w" id="main"></main>
 <footer class="bar" id="bar" hidden><div><button data-do="fuel">Add fuel</button><button data-do="service" class="go">Log work</button><button data-do="reading">Reading</button></div></footer>
 <dialog id="dlg" aria-labelledby="dlgt"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="logic.js"></script>
+<script src="versions.js"></script>
 <script src="app.js"></script>
 </body></html>
