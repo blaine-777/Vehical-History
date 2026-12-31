@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Vehicle log</title>
+<meta name="claude:search" content="A maintenance and fuel log for vehicles and yard machines. Record each service, fill-up and odometer or hour-meter reading, and see which jobs are due by miles, hours or date. Orange header, one card per machine with a drawn side view and an odometer. Also called a garage log, service record or car maintenance tracker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151618);--ink:light-dark(#17181a,#f3f2ef);--soft:light-dark(#5b5d61,#aeb0b4);--line:light-dark(#d9d9d6,#36383c);--panel:light-dark(#f3f3f0,#202225);--band:light-dark(#ff6f1a,#d9550a);--red:light-dark(#b81420,#ff7a78);--redbg:light-dark(#b81420,#a5141f);--yel:#ffd43b;--dk:light-dark(#2b2e31,#71757b);--glass:light-dark(#bfe0ea,#5c8796)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0;overflow-wrap:anywhere}
+h1{font-size:40px}h2{font-size:28px}h3{font-size:22px}p{margin:0}
+.w{max-width:1100px;margin:auto;padding:0 max(4vw,16px)}
+header{background:var(--band);color:#17181a;padding:22px 0}
+header p{font-weight:500;font-size:17px;margin-top:6px}
+section{padding:26px 0 6px}section>h2{margin-bottom:12px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;background:var(--panel)}
+button.go{background:var(--ink);color:var(--bg)}button.text{background:none;text-decoration:underline;text-underline-offset:3px;padding:8px 4px}
+button.bad{color:var(--red)}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid light-dark(#0a62c9,#7db8ff);outline-offset:2px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+.card{background:var(--panel);border-radius:10px;padding:16px;display:grid;gap:12px;align-content:start}
+.card svg{width:100%;height:120px;display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>.grow{flex:1 1 180px}
+.soft{color:var(--soft)}.small{font-size:15px}
+.odo{display:inline-flex;align-items:center;gap:2px;font:600 26px/1 "Barlow Condensed",sans-serif;background:#0b0c0d;color:#fff;padding:5px;border-radius:5px;vertical-align:middle}
+.odo i{font-style:normal;width:22px;text-align:center;padding:5px 0;background:linear-gradient(#090909,#3b3d40 45%,#3b3d40 55%,#090909);border-radius:2px}
+.odo i.t{background:linear-gradient(#aaa,#fff 45%,#fff 55%,#aaa);color:#111}.odo i.z{color:#8f9296}
+.unit{margin-left:8px;font-weight:500}
+ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:12px 0}
+.tag{display:inline-block;font-weight:600;font-size:14px;padding:2px 9px;border-radius:4px;white-space:nowrap;background:var(--panel)}
+.tag.due{background:var(--redbg);color:#fff}.tag.soon{background:var(--yel);color:#17181a}
+.job b{font-size:17px;font-weight:600}
+nav.tabs{display:flex;gap:4px;margin-top:14px;border-bottom:2px solid var(--ink)}
+nav.tabs button{flex:1;border-radius:6px 6px 0 0;padding:8px 4px}nav.tabs [aria-selected=true]{background:var(--ink);color:var(--bg)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:18px 0}
+.figs b{display:block;font:700 32px/1.1 "Barlow Condensed",sans-serif}
+footer.bar{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(4vw,12px) 12px;z-index:2}
+footer.bar div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:640px;margin:auto}footer.bar button{padding:8px 4px}
+dialog{width:min(560px,100vw);max-height:100dvh;border:0;border-radius:10px;padding:0;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0009}
+form{padding:20px 18px;display:grid;gap:15px}
+label,fieldset{display:grid;gap:5px;font-weight:600}fieldset{border:0;padding:0;margin:0}
+label.ck{display:flex;gap:10px;align-items:center;min-height:44px}label.ck input{width:24px;height:24px;min-height:0;flex:none;accent-color:#d9550a}
+input,select,textarea{width:100%;min-height:46px;border:1.5px solid light-dark(#8b8d91,#6d7075);border-radius:6px;background:var(--bg);padding:9px 11px;font-size:16px;font-weight:400}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.hint{font-weight:400;font-size:14px;color:var(--soft)}
+.err{background:var(--yel);color:#17181a;padding:10px 12px;border-radius:6px;font-weight:500}
+.chip{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border-radius:6px;padding-left:12px;font-weight:500}
+#toast{position:fixed;inset:auto 16px 86px;margin:auto;max-width:460px;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 8px 6px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:9}#toast button{background:none;text-decoration:underline}
+[hidden]{display:none!important}
+</style></head><body>
+<header><div class="w" id="head"><h1>Vehicle log</h1><p>Opening your log…</p></div></header>
+<main class="w" id="main"></main>
+<footer class="bar" id="bar" hidden><div><button data-do="fuel">Add fuel</button><button data-do="service" class="go">Log work</button><button data-do="reading">Reading</button></div></footer>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body></html>
