@@ -1,3 +1,4 @@
+// Vehicle log, version 1.4, 2026-12-30
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -328,9 +329,9 @@ async function startAll(vid) {
   try { await set(j => ({ ...j, lastMeter: c?.meter, lastDate: c?.date || today() })); toast(`${js.length} jobs now count from ${c ? amt(c.meter, v) : 'today'}`, () => set(j => j)); } catch (e) { toast(oops(e)); }
 }
 async function exportCsv() {
-  const rows = [['Date', 'Machine', 'Type', 'Work', 'Reading', 'Unit', 'Gallons', 'Fuel type', 'Place', 'Cost', 'Parts', 'Done by', 'Notes']];
+  const rows = [[`Vehicle log, version ${VERSIONS[0].v}`, `Downloaded ${today()}`], ['Date', 'Machine', 'Type', 'Work', 'Reading', 'Unit', 'Gallons', 'Fuel type', 'Place', 'Cost', 'Parts', 'Done by', 'Notes']];
   for (const e of data.log.slice().sort(Logic.byTime)) { const v = veh(e.v); if (v) rows.push([e.date, v.name, e.type, e.type === 'service' ? what(e, v) : '', e.meter, U(v), e.gallons, e.fuelType, e.place, e.cost, e.parts, e.by, e.note]); }
-  try { await downloads.save({ filename: `vehicle-log-${today()}.csv`, data: Logic.csv(rows) }); } catch { toast('The download did not go through.'); }
+  try { await downloads.save({ filename: `vehicle-log-v${VERSIONS[0].v}-${today()}.csv`, data: Logic.csv(rows) }); } catch { toast('The download did not go through.'); }
 }
 
 /* Claude reads the photos and fills in the form. Nothing is saved until the person checks it and taps Save. */

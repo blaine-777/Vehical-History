@@ -1,3 +1,4 @@
+// Vehicle log, version 1.4, 2026-12-30
 const test = require('node:test'), assert = require('node:assert');
 const L = require('../app/logic.js');
 const read = (v, date, meter, x = {}) => ({ id: date + meter, v, type: 'reading', date, meter, ...x });
@@ -60,4 +61,7 @@ test('pump photo numbers are checked before they reach the form', () => {
   assert.deepEqual([ok.gallons, ok.total, ok.meter, ok.station, ok.mismatch], [15.204, 47.12, null, 'Wawa', false]);
   assert.equal(L.pump({ gallons: 15.204, total: 74.12, pricePerGallon: 3.099 }).mismatch, true);
   assert.deepEqual([L.pump(null).gallons, L.pump({ gallons: -2 }).gallons, L.pump({ gallons: 'n/a' }).gallons, L.pump({ gallons: '' }).gallons], [null, null, null, null]);
+});
+test('every file carries the current version', () => {
+  require('node:child_process').execFileSync(process.execPath, [require('node:path').join(__dirname, '../scripts/version.js'), '--check'], { stdio: 'pipe' });
 });
