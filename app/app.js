@@ -13,7 +13,7 @@ const amt = (n, v) => `${num(n, v.unit === 'hr' ? 1 : 0)} ${U(v)}`;
 const has = Logic.has;
 const idName = v => v.art === 'boat' ? 'Hull ID' : v.unit === 'mi' || v.art === 'trailer' ? 'VIN' : 'Serial number';
 
-let db = null, downloads = null, assets = null, dlg = null, note = '', shown = false;
+let db = null, downloads = null, assets = null, sample = null, dlg = null, note = '', shown = false;
 const data = { vehicles: [], jobs: [], log: [], parts: [], photos: [] }, got = {};
 const veh = id => data.vehicles.find(v => v.id === id);
 const jobsOf = v => data.jobs.filter(j => j.v === v.id).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
@@ -28,6 +28,8 @@ const COMMON = {
   place: [], fuelType: ['Regular gas', 'Mid-grade gas', 'Premium gas', 'Ethanol-free gas', 'Diesel', 'Off-road diesel'],
 };
 const uniq = a => [...new Map(a.filter(Boolean).map(x => [x.trim().toLowerCase(), x.trim()])).values()].sort((a, b) => a.localeCompare(b));
+// Gas stations, the most recently used first.
+const stations = () => [...new Set(data.log.filter(e => e.place).sort((a, b) => Logic.byTime(b, a)).map(e => e.place))];
 const choices = f => uniq([...COMMON[f], ...(f === 'parts' ? data.parts.map(p => p.name) : f === 'label' ? data.photos.map(p => p.label) : []), ...data.log.map(e => e[f]).filter(x => typeof x === 'string'), ...(f === 'fuelType' ? data.vehicles.map(v => v.fuelType) : f === 'by' ? data.vehicles.flatMap(v => v.people || []) : [])]);
 const otherWork = v => { const own = new Set(jobsOf(v).map(j => j.name.toLowerCase())); return uniq([...COMMON.work, ...data.log.flatMap(e => e.other || [])]).filter(n => !own.has(n.toLowerCase())); };
 
@@ -75,12 +77,18 @@ function jobRow({ j, s }, withName) {
   <div class="row">${s.state === 'unset' ? `<button data-do="last" data-id="${esc(j.id)}">Set last done</button>` : ''}${s.state !== 'off' ? `<button data-do="service" data-v="${esc(v.id)}" data-job="${esc(j.id)}">Mark done</button>` : ''}${withName ? '' : `<button class="text" data-do="job" data-id="${esc(j.id)}">Edit</button>`}</div></li>`;
 }
 
+// Machines that take fuel, the ones you fill most often first.
+function quick() {
+  const n = v => data.log.filter(e => e.type === 'fuel' && e.v === v.id).length;
+  return data.vehicles.filter(metered).sort((a, b) => n(b) - n(a) || (a.order ?? 99) - (b.order ?? 99));
+}
 function home() {
   const all = ranked(data.jobs.filter(j => veh(j.v))), need = all.filter(x => x.s.state === 'due' || x.s.state === 'soon');
   const due = need.filter(x => x.s.state === 'due').length, blank = data.vehicles.filter(v => metered(v) && !optional(v) && !Logic.current(v.id, data.log)).length;
   const line = blank ? `Enter a reading for ${blank === 1 ? 'one more machine' : blank + ' machines'} to start the reminders.` : due ? `${due} ${due === 1 ? 'job is' : 'jobs are'} due now.` : need.length ? `Nothing overdue. ${need.length} coming up.` : 'Nothing is due.';
   $('#head').innerHTML = `<h1>Vehicle log</h1><p>${line}</p>`;
   $('#main').innerHTML = `${note ? `<section><p class="err">${esc(note)}</p></section>` : ''}
+  <section><h2>Add fuel</h2><div class="quick">${quick().map(v => `<button class="go" data-do="fuel" data-v="${esc(v.id)}">${esc(v.name)}</button>`).join('')}</div></section>
   ${need.length ? `<section><h2>Needs doing</h2><ul>${need.map(x => jobRow(x, true)).join('')}</ul></section>` : ''}
   <section><h2>Your machines</h2><div class="cards">${data.vehicles.map(v => {
     const r = ranked(jobsOf(v)), un = r.filter(x => x.s.state === 'unset').length, next = r.find(x => ['due', 'soon', 'ok'].includes(x.s.state));
@@ -102,7 +110,7 @@ function fuelTab(v) {
   const y = new Date().getFullYear(), f = Logic.fuel(v.id, v.unit, data.log, y), u = v.unit === 'mi' ? 'mpg' : 'gal per hour';
   const r = n => num(n, v.unit === 'mi' ? 1 : 2);
   return `<div class="figs"><div><b>${f.avg == null ? 'None yet' : r(f.avg)}</b>Average ${u}</div><div><b>${num(f.yearGallons, 1)}</b>Gallons in ${y}</div><div><b>${money(f.yearCost)}</b>Fuel cost in ${y}</div></div>
-  ${f.avg == null ? `<p class="soft">Usage shows after two full fill-ups with a reading.</p>` : ''}<ul>${f.fills.slice().reverse().map(e => `<li><div class="row"><div class="grow"><b>${num(e.gallons, 3)} gallons${f.rate[e.id] ? `, ${r(f.rate[e.id])} ${u}` : ''}</b><div class="soft">${[day(e.date), has(e.meter) && amt(e.meter, v), has(e.cost) && money(e.cost), e.fuelType, e.place, e.full === false && 'part fill'].filter(Boolean).map(esc).join(', ')}</div>${e.note ? `<div class="small">${esc(e.note)}</div>` : ''}</div><button class="text" data-do="edit" data-id="${esc(e.id)}">Edit</button></div></li>`).join('') || '<li class="soft">No fill-ups yet. Tap Add fuel at your next one.</li>'}</ul>`;
+  ${f.avg == null ? `<p class="soft">Usage shows after two full fill-ups with a reading.</p>` : ''}<ul>${f.fills.slice().reverse().map(e => `<li><div class="row"><div class="grow"><b>${num(e.gallons, 3)} gallons${f.rate[e.id] ? `, ${r(f.rate[e.id])} ${u}` : ''}</b><div class="soft">${[day(e.date), has(e.meter) && amt(e.meter, v), has(e.cost) && money(e.cost), has(e.cost) && e.gallons && `${money(e.cost / e.gallons)} a gallon`, e.fuelType, e.place, e.full === false && 'part fill'].filter(Boolean).map(esc).join(', ')}</div>${e.note ? `<div class="small">${esc(e.note)}</div>` : ''}</div><button class="text" data-do="edit" data-id="${esc(e.id)}">Edit</button></div></li>`).join('') || '<li class="soft">No fill-ups yet. Tap Add fuel at your next one.</li>'}</ul>`;
 }
 const src = p => '/_blob/' + encodeURIComponent(p.asset);
 function photos(v) {
@@ -131,7 +139,7 @@ function machine(v) {
   $('#head').innerHTML = `<button class="text" data-go="">All machines</button><h1>${esc(v.name)}</h1><p>${esc(v.detail || '')}</p>`;
   if (!metered(v) && tab === 'fuel') tab = 'jobs';
   const T = { jobs: 'Schedule', history: 'Work done', fuel: 'Fuel', parts: 'Parts' }, js = ranked(jobsOf(v)), un = js.filter(x => x.s.state === 'unset' && !x.j.tire).length, c = Logic.current(v.id, data.log);
-  $('#main').innerHTML = `<section><div class="cards"><div class="card">${art(v)}</div><div class="card">${odo(v)}<p>${v.model ? `Model: ${esc(v.model)}<br>` : ''}${idName(v)}: ${v.vin ? esc(v.vin) : '<span class="soft">not entered</span>'}${[['engine', 'Engine'], ['engineSerial', 'Engine serial number'], ['oil', 'Oil'], ['tires', 'Tires'], ['fuelType', 'Fuel']].map(([k, l]) => v[k] ? `<br>${l}: ${esc(v[k])}` : '').join('')}</p><button data-do="vehicle" data-id="${esc(v.id)}">${v.vin ? 'Edit details' : `Add ${v.art === 'boat' ? 'hull ID and motor details' : idName(v) === 'VIN' ? 'VIN' : 'model and serial number'}`}</button></div></div></section>
+  $('#main').innerHTML = `<section><div class="cards"><div class="card">${art(v)}</div><div class="card">${odo(v)}${metered(v) ? `<button class="go" data-do="fuel" data-v="${esc(v.id)}">Add fuel</button>` : ''}<p>${v.model ? `Model: ${esc(v.model)}<br>` : ''}${idName(v)}: ${v.vin ? esc(v.vin) : '<span class="soft">not entered</span>'}${[['engine', 'Engine'], ['engineSerial', 'Engine serial number'], ['oil', 'Oil'], ['tires', 'Tires'], ['fuelType', 'Fuel']].map(([k, l]) => v[k] ? `<br>${l}: ${esc(v[k])}` : '').join('')}</p><button data-do="vehicle" data-id="${esc(v.id)}">${v.vin ? 'Edit details' : `Add ${v.art === 'boat' ? 'hull ID and motor details' : idName(v) === 'VIN' ? 'VIN' : 'model and serial number'}`}</button></div></div></section>
   ${photos(v)}
   <nav class="tabs" role="tablist">${Object.keys(T).filter(k => k !== 'fuel' || metered(v)).map(k => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${T[k]}</button>`).join('')}</nav>
   ${tab === 'jobs' ? `<section>${un && (c || !metered(v) || optional(v)) ? `<p>${un} ${un === 1 ? 'job has' : 'jobs have'} no “last done” yet. Set each one, or count them all from now.</p><p style="margin:10px 0"><button data-do="startall" data-v="${esc(v.id)}">Count all from ${c ? amt(c.meter, v) : 'today'}</button></p>` : ''}<ul>${js.map(x => jobRow(x)).join('') || '<li class="soft">No scheduled jobs yet.</li>'}</ul><button data-do="job" data-v="${esc(v.id)}">Add a scheduled job</button></section>`
@@ -156,7 +164,7 @@ const F = {
   code: `<label>Tire date code<input id="f-code" inputmode="numeric" maxlength="4" placeholder="2319" autocomplete="off"></label><p class="hint">The last 4 digits of the DOT number on the sidewall. 2319 means week 23 of 2019.</p>`,
   note: x => `<label>Notes<textarea id="f-note" rows="2">${esc(x ?? '')}</textarea></label>`,
   // A drop-down that remembers: "Type a new one" opens a box, and the saved value is listed next time.
-  pick: (id, label, list, x, blank = 'Choose one') => { const l = x ? uniq([...list, x]) : list; return `<label>${label}<select id="f-${id}" data-pick><option value="">${blank}</option>${l.map(o => `<option${o === x ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="+new">Type a new one…</option></select></label><label hidden>New choice for “${label.toLowerCase()}”<input id="f-${id}-new" autocomplete="off"></label>`; },
+  pick: (id, label, list, x, blank = 'Choose one') => { const l = x && !list.includes(x) ? [x, ...list] : list; return `<label>${label}<select id="f-${id}" data-pick><option value="">${blank}</option>${l.map(o => `<option${o === x ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="+new">Type a new one…</option></select></label><label hidden>New choice for “${label.toLowerCase()}”<input id="f-${id}-new" autocomplete="off"></label>`; },
   veh: (x, all) => `<label>Machine<select id="f-v">${data.vehicles.filter(v => all || metered(v)).map(v => `<option value="${esc(v.id)}"${v.id === x ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>`,
 };
 const val = id => $('#f-' + id)?.value.trim() ?? '';
@@ -193,7 +201,7 @@ const entry = (e, a, k) => { let v = veh(e?.v || a.v || here()?.id) || data.vehi
 const KIND = {
   fuel: {
     title: a => a.id ? 'Edit fuel' : 'Add fuel',
-    html(a) { const { e, v } = entry(data.log.find(x => x.id === a.id), a, true); return F.veh(v.id) + `<div class="two">${F.date(e.date)}${F.meter(v, e.meter)}</div><div class="two">${F.n('gallons', 'Gallons', e.gallons)}${F.n('cost', 'Total cost ($)', e.cost)}</div>${F.pick('fuelType', 'Fuel type', choices('fuelType'), a.id ? e.fuelType : v.fuelType)}${F.pick('place', 'Where you filled up', choices('place'), e.place)}<label class="ck"><input type="checkbox" id="f-full" ${e.full === false ? '' : 'checked'}>Filled the tank to full</label><label class="ck"><input type="checkbox" id="f-missed" ${e.missed ? 'checked' : ''}>I skipped logging a fill-up before this</label>${F.note(e.note)}`; },
+    html(a) { const { e, v } = entry(data.log.find(x => x.id === a.id), a, true); return F.veh(v.id) + (sample && !a.id ? `<label class="snap"><span>Fill this in from photos</span><input type="file" id="f-snap" accept="image/*" multiple></label><p class="hint" id="snapmsg" role="status">Take the pump screen or the receipt. You can add the odometer too.</p>` : '') + `<div class="two">${F.date(e.date)}${F.meter(v, e.meter)}</div><div class="two">${F.n('gallons', 'Gallons', e.gallons)}${F.n('cost', 'Total cost ($)', e.cost)}</div>${F.pick('fuelType', 'Fuel type', choices('fuelType'), a.id ? e.fuelType : v.fuelType)}${F.pick('place', 'Where you filled up', stations(), e.place)}<label class="ck"><input type="checkbox" id="f-full" ${e.full === false ? '' : 'checked'}>Filled the tank to full</label><label class="ck"><input type="checkbox" id="f-missed" ${e.missed ? 'checked' : ''}>I skipped logging a fill-up before this</label>${F.note(e.note)}`; },
     read: () => ({ type: 'fuel', v: val('v'), date: dateVal(), meter: number('meter', 'the reading', !optional(veh(val('v')))), gallons: number('gallons', 'gallons', true), cost: number('cost', 'the cost'), fuelType: picked('fuelType'), place: picked('place'), full: $('#f-full').checked, missed: $('#f-missed').checked || null, note: val('note') }),
   },
   service: {
@@ -325,6 +333,36 @@ async function exportCsv() {
   try { await downloads.save({ filename: `vehicle-log-${today()}.csv`, data: Logic.csv(rows) }); } catch { toast('The download did not go through.'); }
 }
 
+/* Claude reads the photos and fills in the form. Nothing is saved until the person checks it and taps Save. */
+async function readPump(files) {
+  const mine = dlg, v = veh(val('v')), say = m => { if (dlg === mine && $('#snapmsg')) $('#snapmsg').textContent = m; };
+  mine.stop?.abort(); mine.stop = new AbortController(); const stop = mine.stop;
+  $('#dlg').querySelectorAll('.read').forEach(e => e.classList.remove('read'));
+  say('Reading your photo. This can take up to a minute.');
+  try {
+    const images = []; for (const f of [...files].slice(0, 3)) images.push(await shrink(f));
+    const x = await sample.json(`These photos were taken while filling a tank. They may show a gas pump screen, a receipt, or an odometer or hour meter.
+Read only what is clearly shown. Use null for anything missing, blurred or uncertain. Never guess or work out a number.
+Reply with only this JSON: {"gallons": number|null, "total": number|null, "pricePerGallon": number|null, "meter": number|null, "fuelType": string|null, "station": string|null}
+"total" is the dollars paid. "meter" is the main odometer or hour meter reading in ${U(v)}, not a trip meter.
+"fuelType" must be exactly one of ${JSON.stringify(choices('fuelType'))} or null.
+"station" is the brand, plus the street or town if a receipt shows it.${stations().length ? ' If it is one of these, use that exact name: ' + JSON.stringify(stations().slice(0, 30)) : ''}`, { images, signal: stop.signal, cache: false });
+    if (dlg !== mine || stop.signal.aborted) return;
+    const got = Logic.pump(x), put = (id, value) => { const e = $('#f-' + id); if (value == null || !e) return; e.value = value; e.classList.add('read'); };
+    put('gallons', got.gallons); put('cost', got.total); if (metered(veh(val('v')))) put('meter', got.meter);
+    if (choices('fuelType').includes(got.fuelType)) put('fuelType', got.fuelType);
+    if (got.station) {
+      const s = $('#f-place'), known = [...s.options].find(o => o.value && o.value !== '+new' && o.value.toLowerCase() === got.station.toLowerCase());
+      put('place', known ? known.value : '+new'); s.parentElement.nextElementSibling.hidden = !!known; if (!known) put('place-new', got.station);
+    }
+    const n = $('#dlg').querySelectorAll('.read').length;
+    say(!n ? 'I couldn’t read any numbers in that photo. Try a closer one without glare, or type them in.' : got.mismatch ? 'The gallons, price and total I read don’t agree, so one is wrong. Check the highlighted boxes against the pump.' : 'Check the highlighted boxes against the pump, then tap Save.');
+  } catch (e) {
+    if (e?.code === 'cancelled') return;
+    say(e instanceof Error ? e.message : e?.code === 'not_granted' ? 'Reading photos needs your OK for Claude. You can still type the numbers in.' : e?.code === 'rate_limited' ? 'You’ve reached a Claude usage limit for now. Please type the numbers in.' : 'The photo could not be read just now. Try again, or type the numbers in.');
+  }
+}
+
 /* ---- events ---- */
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -341,9 +379,10 @@ document.addEventListener('click', ev => {
   else if ('fromnow' in d) { $('#f-lastMeter').value = d.fromnow; $('#f-lastDate').value = today(); save(); }
 });
 $('#dlg').addEventListener('submit', e => { e.preventDefault(); if (document.activeElement?.id === 'f-jobs-new') addTyped(); else if (dlg && !$('#save').disabled) save(); });
-$('#dlg').addEventListener('close', () => { dlg = null; $('#dlg').innerHTML = ''; });
+$('#dlg').addEventListener('close', () => { dlg?.stop?.abort(); dlg = null; $('#dlg').innerHTML = ''; });
 $('#dlg').addEventListener('change', e => {
-  const t = e.target;
+  const t = e.target; t.classList.remove('read');
+  if (t.id === 'f-snap') { if (t.files.length) readPump(t.files); return; }
   if ('pick' in t.dataset) { const n = t.parentElement.nextElementSibling; n.hidden = t.value !== '+new'; if (!n.hidden) n.querySelector('input').focus(); }
   if (t.id === 'f-v') {
     const v = veh(t.value), u = $('#dlg [data-unit]'); if (u) u.textContent = U(v); if ($('#mbox')) $('#mbox').hidden = !metered(v);
@@ -376,7 +415,7 @@ async function start(s) {
     if (!q.metadata.fromCache) { got[col] = 1; if (got.vehicles && got.jobs && got.log && got.parts && got.photos) { clearTimeout(slow); note = ''; } }
     render();
   }, () => { clearTimeout(slow); say('Lost the connection to your saved log. Close this page and open it again.'); });
-  for (const [n, set] of [['assets', x => assets = x], ['downloads', x => downloads = x]]) window.claude.use(n).then(x => { set(x); render(); }, () => {});
+  for (const [n, set] of [['assets', x => assets = x], ['downloads', x => downloads = x], ['sample', async x => { if (x && (await x.limits().catch(() => null))?.images) { sample = x; render(); } }]]) window.claude.use(n).then(x => { set(x); render(); }, () => {});
 }
 hot?.ready ? hot.ready(start) : start(hot?.data);
 }

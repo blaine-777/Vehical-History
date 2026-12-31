@@ -81,6 +81,15 @@ const Logic = (() => {
     return { fills, rate, avg: used ? (unit === 'mi' ? dist / used : used / dist) : null, yearGallons: sum('gallons'), yearCost: sum('cost') };
   }
 
+  // Cleans up what was read from a pump photo: only sensible numbers get through.
+  function pump(x) {
+    const n = (k, max) => { const y = typeof x?.[k] === 'string' ? Number(x[k].replace(/[$,\s]/g, '') || NaN) : x?.[k]; return has(y) && y > 0 && y < max ? y : null; };
+    const t = k => typeof x?.[k] === 'string' && x[k].trim() ? x[k].trim().slice(0, 80) : null;
+    const r = { gallons: n('gallons', 500), total: n('total', 3000), price: n('pricePerGallon', 30), meter: n('meter', 1e6), fuelType: t('fuelType'), station: t('station') };
+    r.mismatch = !!(r.gallons && r.total && r.price) && Math.abs(r.gallons * r.price - r.total) > Math.max(.1, r.total * .01);
+    return r;
+  }
+
   // Flags a reading that goes backwards, or moves further than a machine could in the time (likely a typo).
   function oddReading(vid, unit, date, meter, log, skipId) {
     const o = log.filter(e => e.v === vid && has(e.meter) && e.id !== skipId).sort(byTime);
@@ -97,6 +106,6 @@ const Logic = (() => {
   const cell = x => { const s = x == null ? '' : String(x); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const csv = rows => rows.map(r => r.map(cell).join(',')).join('\r\n');
 
-  return { iso, parse, days, addMonths, current, lastDone, status, fuel, oddReading, tireDate, csv, byTime, has };
+  return { iso, parse, days, addMonths, current, lastDone, status, fuel, oddReading, tireDate, pump, csv, byTime, has };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

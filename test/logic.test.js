@@ -55,3 +55,9 @@ test('tires count from the date code, not the day they were put on', () => {
   assert.equal(L.status(t, 'date', [e], '2026-01-01').dueDate, '2029-05-01');
   assert.equal(L.status(t, 'date', [{ ...e, tireDate: '2024-03-01' }], '2026-01-01').dueDate, '2028-03-01');
 });
+test('pump photo numbers are checked before they reach the form', () => {
+  const ok = L.pump({ gallons: 15.204, total: '$47.12', pricePerGallon: 3.099, meter: null, station: ' Wawa ', fuelType: 'Diesel' });
+  assert.deepEqual([ok.gallons, ok.total, ok.meter, ok.station, ok.mismatch], [15.204, 47.12, null, 'Wawa', false]);
+  assert.equal(L.pump({ gallons: 15.204, total: 74.12, pricePerGallon: 3.099 }).mismatch, true);
+  assert.deepEqual([L.pump(null).gallons, L.pump({ gallons: -2 }).gallons, L.pump({ gallons: 'n/a' }).gallons, L.pump({ gallons: '' }).gallons], [null, null, null, null]);
+});
