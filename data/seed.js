@@ -1,4 +1,4 @@
-// Vehicle log, version 1.4, 2026-12-30
+// Vehicle log, version 1.5, 2026-12-31
 // The first machines and their starting schedules. `node data/seed.js` prints them as database writes.
 // Intervals come from: Toyota's Sienna guides, dieselhub.com (LB7 Duramax), Husqvarna's ride-on guide and
 // Kubota's BX-series table, partsvu.com's Yamaha outboard schedule and

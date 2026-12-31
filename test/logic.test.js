@@ -1,4 +1,4 @@
-// Vehicle log, version 1.4, 2026-12-30
+// Vehicle log, version 1.5, 2026-12-31
 const test = require('node:test'), assert = require('node:assert');
 const L = require('../app/logic.js');
 const read = (v, date, meter, x = {}) => ({ id: date + meter, v, type: 'reading', date, meter, ...x });

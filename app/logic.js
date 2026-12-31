@@ -1,4 +1,4 @@
-// Vehicle log, version 1.4, 2026-12-30
+// Vehicle log, version 1.5, 2026-12-31
 // Pure calculations for the log. No page or database code here, so test/ can run it in Node.
 const Logic = (() => {
   const pad = n => String(n).padStart(2, '0');

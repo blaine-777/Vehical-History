@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<!-- Vehicle log, version 1.4, 2026-12-30 -->
+<!-- Vehicle log, version 1.5, 2026-12-31 -->
 <html lang="en"><head><meta charset="utf-8">
-<title>Vehicle log</title>
-<meta name="claude:search" content="A maintenance and fuel log for vehicles and yard machines. Record each service, fill-up and odometer or hour-meter reading, and see which jobs are due by miles, hours or date. Fuel can be filled in from a photo of the pump. Orange header, photos of plates and receipts, one card per machine with a drawn side view and an odometer. Also called a garage log, service record or car maintenance tracker.">
+<title>Vehicle log v1.5</title>
+<meta name="claude:search" content="A maintenance and fuel log for vehicles and yard machines. Record each service, fill-up and odometer or hour-meter reading, and see which jobs are due by miles, hours or date. Fuel can be filled in from a photo of the pump. Orange header, photos of plates and receipts, one card per machine with a drawn side view or your own picture and an odometer. Also called a garage log, service record or car maintenance tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -14,7 +14,7 @@ h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:70
 h1{font-size:40px}h2{font-size:28px}h3{font-size:22px}p{margin:0}
 .w{max-width:1100px;margin:auto;padding:0 max(4vw,16px)}
 header{background:var(--band);color:#17181a;padding:22px 0}
-header{position:relative}#ver{position:absolute;top:8px;right:max(4vw,16px)}
+#ver{margin-top:12px;background:#17181a;color:#fff;font-size:20px;font-weight:700;padding:6px 16px}
 header p{font-weight:500;font-size:17px;margin-top:6px}
 section{padding:26px 0 6px}section>h2{margin-bottom:12px}
 button,select,input,textarea{font:inherit;color:inherit}
@@ -25,6 +25,8 @@ button.bad{color:var(--red)}button:disabled{opacity:.5}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
 .card{background:var(--panel);border-radius:10px;padding:16px;display:grid;gap:12px;align-content:start}
 .card svg{width:100%;height:120px;display:block}
+.own{position:relative;height:200px;display:grid;align-items:center;border-radius:6px;overflow:hidden}.own img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mine{position:relative;display:grid;place-items:center;min-height:44px;border:1.5px solid light-dark(#8b8d91,#6d7075);border-radius:6px;cursor:pointer}.mine input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.mine:focus-within{outline:3px solid light-dark(#0a62c9,#7db8ff);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>.grow{flex:1 1 180px}
 .soft{color:var(--soft)}.small{font-size:15px}
 .odo{display:inline-flex;align-items:center;gap:2px;font:600 26px/1 "Barlow Condensed",sans-serif;background:#0b0c0d;color:#fff;padding:5px;border-radius:5px;vertical-align:middle}
@@ -57,7 +59,7 @@ input,select,textarea{width:100%;min-height:46px;border:1.5px solid light-dark(#
 #toast{position:fixed;inset:auto 16px 86px;margin:auto;max-width:460px;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 8px 6px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:9}#toast button{background:none;text-decoration:underline}
 [hidden]{display:none!important}
 </style></head><body>
-<header><button id="ver" class="text"></button><div class="w" id="head"><h1>Vehicle log</h1><p>Opening your log…</p></div></header>
+<header><div class="w"><div id="head"><h1>Vehicle log</h1><p>Opening your log…</p></div><button id="ver">Version 1.5</button></div></header>
 <main class="w" id="main"></main>
 <footer class="bar" id="bar" hidden><div><button data-do="fuel" class="go">Add fuel</button><button data-do="service">Log work</button><button data-do="reading">Reading</button></div></footer>
 <dialog id="dlg" aria-labelledby="dlgt"></dialog>

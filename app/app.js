@@ -1,4 +1,4 @@
-// Vehicle log, version 1.4, 2026-12-30
+// Vehicle log, version 1.5, 2026-12-31
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -51,7 +51,10 @@ Object.assign(ART, {
   chipper: `<path d="M20 46L78 58V84L20 92Z" fill="#e8851b"/><path d="M20 46L30 48V91L20 92Z" fill="var(--dk)"/><path d="M78 50H134V90H78Z" fill="#c96c0e"/><path d="M96 50V26Q98 12 116 12H142L148 24H124Q116 24 116 32V50Z" fill="#e8851b"/><path d="M134 56H178V88H134Z" fill="#8a8f94"/><path d="M130 48H182V58H130Z" fill="var(--dk)"/><path d="M70 90H222" stroke="var(--dk)" stroke-width="6"/>${wheel(110, 17)}<path d="M206 90V104" stroke="var(--dk)" stroke-width="5"/>`,
   small: `<path d="M64 90H176V98H64Z" fill="var(--dk)"/><path d="M80 50H140V90H80Z" fill="#8a8f94"/><path d="M88 60H132M88 68H132M88 76H132" stroke="var(--dk)" stroke-width="3"/><path d="M76 34H146V52H76Z" fill="#c4312b"/><path d="M140 60H166V84H140Z" fill="var(--dk)"/><path d="M100 26H118V36H100Z" fill="var(--dk)"/>`,
 });
-const art = v => `<svg viewBox="0 0 240 110" role="img" aria-label="Drawing of ${esc(v.name)}"><path d="M0 105H240" stroke="var(--line)" stroke-width="2"/>${ART[v.art] || ART.van}</svg>`;
+const drawing = v => `<svg viewBox="0 0 240 110" role="img" aria-label="Drawing of ${esc(v.name)}"><path d="M0 105H240" stroke="var(--line)" stroke-width="2"/>${ART[v.art] || ART.van}</svg>`;
+// Your own picture of the machine once there is one. The drawing stays underneath in case the picture can't load.
+const art = v => v.photo ? `<div class="own">${drawing(v)}<img src="${esc(src({ asset: v.photo }))}" alt="${esc(v.name)}" data-own-img></div>` : drawing(v);
+const snapArt = v => assets ? `<label class="mine"><span>${v.photo ? 'Change picture' : 'Use my own picture'}</span><input type="file" accept="image/*" data-own="${esc(v.id)}" aria-label="${v.photo ? 'Change the picture' : 'Use my own picture'} for ${esc(v.name)}"></label>` : '';
 
 function odo(v) {
   if (!metered(v)) return '';
@@ -93,7 +96,7 @@ function home() {
   ${need.length ? `<section><h2>Needs doing</h2><ul>${need.map(x => jobRow(x, true)).join('')}</ul></section>` : ''}
   <section><h2>Your machines</h2><div class="cards">${data.vehicles.map(v => {
     const r = ranked(jobsOf(v)), un = r.filter(x => x.s.state === 'unset').length, next = r.find(x => ['due', 'soon', 'ok'].includes(x.s.state));
-    return `<article class="card">${art(v)}<div><h3>${esc(v.name)}</h3><p class="soft">${esc(v.detail || '')}</p></div>${odo(v)}
+    return `<article class="card">${art(v)}${v.photo ? '' : snapArt(v)}<div><h3>${esc(v.name)}</h3><p class="soft">${esc(v.detail || '')}</p></div>${odo(v)}
     ${next ? `<p><span class="tag ${next.s.state}">${next.s.state === 'ok' ? 'Next' : TAG[next.s.state]}</span> ${esc(next.j.name)}: ${esc(when(next.j, next.s))}</p>` : ''}
     ${un ? `<p class="soft small">${un} ${un === 1 ? 'job needs' : 'jobs need'} a “last done” before reminders can start.</p>` : ''}
     <button class="go" data-go="${esc(v.id)}">Open ${esc(v.name)}</button></article>`; }).join('')}</div></section>
@@ -119,13 +122,13 @@ function photos(v) {
   if (!l.length && !assets) return '';
   return `<section><h2>Photos</h2><div class="pics">${l.map(p => `<button data-do="photo" data-id="${esc(p.id)}"><img src="${esc(src(p))}" alt="" loading="lazy"><span>${esc(p.label)}</span></button>`).join('')}</div>${assets ? `<button data-do="photo" data-v="${esc(v.id)}">Add a photo</button>` : ''}</section>`;
 }
-// Redraws the picture as a JPEG up to 2400 pixels: small enough to store, sharp enough to read a plate.
+// Redraws the picture as a JPEG up to 2400 pixels, or the size asked for: small enough to store, sharp enough to read a plate.
 // That also drops the location a phone hides in its photos.
-async function shrink(file) {
+async function shrink(file, max = 2400) {
   const url = URL.createObjectURL(file), im = new Image();
   try {
     im.src = url; await im.decode();
-    const k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
     c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
     c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
     const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .88)); if (!b) throw Error(); return b;
@@ -140,7 +143,7 @@ function machine(v) {
   $('#head').innerHTML = `<button class="text" data-go="">All machines</button><h1>${esc(v.name)}</h1><p>${esc(v.detail || '')}</p>`;
   if (!metered(v) && tab === 'fuel') tab = 'jobs';
   const T = { jobs: 'Schedule', history: 'Work done', fuel: 'Fuel', parts: 'Parts' }, js = ranked(jobsOf(v)), un = js.filter(x => x.s.state === 'unset' && !x.j.tire).length, c = Logic.current(v.id, data.log);
-  $('#main').innerHTML = `<section><div class="cards"><div class="card">${art(v)}</div><div class="card">${odo(v)}${metered(v) ? `<button class="go" data-do="fuel" data-v="${esc(v.id)}">Add fuel</button>` : ''}<p>${v.model ? `Model: ${esc(v.model)}<br>` : ''}${idName(v)}: ${v.vin ? esc(v.vin) : '<span class="soft">not entered</span>'}${[['engine', 'Engine'], ['engineSerial', 'Engine serial number'], ['oil', 'Oil'], ['tires', 'Tires'], ['fuelType', 'Fuel']].map(([k, l]) => v[k] ? `<br>${l}: ${esc(v[k])}` : '').join('')}</p><button data-do="vehicle" data-id="${esc(v.id)}">${v.vin ? 'Edit details' : `Add ${v.art === 'boat' ? 'hull ID and motor details' : idName(v) === 'VIN' ? 'VIN' : 'model and serial number'}`}</button></div></div></section>
+  $('#main').innerHTML = `<section><div class="cards"><div class="card">${art(v)}${snapArt(v)}${v.photo && assets ? `<button class="text" data-noown="${esc(v.id)}">Go back to the drawing</button>` : ''}</div><div class="card">${odo(v)}${metered(v) ? `<button class="go" data-do="fuel" data-v="${esc(v.id)}">Add fuel</button>` : ''}<p>${v.model ? `Model: ${esc(v.model)}<br>` : ''}${idName(v)}: ${v.vin ? esc(v.vin) : '<span class="soft">not entered</span>'}${[['engine', 'Engine'], ['engineSerial', 'Engine serial number'], ['oil', 'Oil'], ['tires', 'Tires'], ['fuelType', 'Fuel']].map(([k, l]) => v[k] ? `<br>${l}: ${esc(v[k])}` : '').join('')}</p><button data-do="vehicle" data-id="${esc(v.id)}">${v.vin ? 'Edit details' : `Add ${v.art === 'boat' ? 'hull ID and motor details' : idName(v) === 'VIN' ? 'VIN' : 'model and serial number'}`}</button></div></div></section>
   ${photos(v)}
   <nav class="tabs" role="tablist">${Object.keys(T).filter(k => k !== 'fuel' || metered(v)).map(k => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${T[k]}</button>`).join('')}</nav>
   ${tab === 'jobs' ? `<section>${un && (c || !metered(v) || optional(v)) ? `<p>${un} ${un === 1 ? 'job has' : 'jobs have'} no “last done” yet. Set each one, or count them all from now.</p><p style="margin:10px 0"><button data-do="startall" data-v="${esc(v.id)}">Count all from ${c ? amt(c.meter, v) : 'today'}</button></p>` : ''}<ul>${js.map(x => jobRow(x)).join('') || '<li class="soft">No scheduled jobs yet.</li>'}</ul><button data-do="job" data-v="${esc(v.id)}">Add a scheduled job</button></section>`
@@ -314,9 +317,27 @@ async function del() {
   const { kind, args } = dlg, col = COL[kind], { id, ...old } = data[col].find(x => x.id === args.id);
   try { await db.doc(`${col}/${id}`).delete(); $('#dlg').close(); if (kind === 'vehicle') location.hash = ''; 
     // The picture itself goes once the chance to undo has passed.
-    const drop = kind === 'photo' && assets ? setTimeout(() => assets.delete(old.asset).catch(() => {}), 12000) : 0;
+    const gone = kind === 'photo' ? old.asset : old.photo, drop = gone && assets ? setTimeout(() => assets.delete(gone).catch(() => {}), 12000) : 0;
     toast('Deleted', () => { clearTimeout(drop); return put(col, id, old); });
   } catch (e) { fail(oops(e)); }
+}
+// Sets or clears a machine's own picture. The replaced file goes once the chance to undo has passed.
+async function setOwn(id, asset, m) {
+  const { id: _, ...old } = veh(id), was = old.photo;
+  await put('vehicles', id, { ...old, photo: asset });
+  const unused = a => a && !data.photos.some(p => p.asset === a) && !data.vehicles.some(v => v.photo === a);
+  const drop = setTimeout(() => unused(was) && assets?.delete(was).catch(() => {}), 12000);
+  toast(m, async () => {
+    clearTimeout(drop); const { id: _, ...now } = veh(id);
+    await put('vehicles', id, { ...now, photo: was });
+    setTimeout(() => unused(asset) && assets?.delete(asset).catch(() => {}), 1000);
+  });
+}
+async function ownPicture(input) {
+  const id = input.dataset.own, file = input.files[0]; if (!file) return;
+  input.disabled = true; toast('Saving your picture…');
+  let b; try { b = await shrink(file, 1400); } catch (e) { input.disabled = false; input.value = ''; return toast(e.message); }
+  try { await setOwn(id, (await assets.upload(b)).id, 'Picture saved'); } catch (e) { input.disabled = false; input.value = ''; toast(oops(e)); }
 }
 let tt; function toast(m, undo) {
   clearTimeout(tt); const t = $('#toast'); t.textContent = m; t.hidden = false;
@@ -373,6 +394,7 @@ document.addEventListener('click', ev => {
   else if (d.do === 'startall') startAll(d.v);
   else if (d.do === 'edit') openDlg(data.log.find(e => e.id === d.id).type, { id: d.id });
   else if (d.do) openDlg(d.do, clean({ id: d.id, v: d.v, job: d.job }));
+  else if (d.noown) setOwn(d.noown, null, 'Back to the drawing').catch(e => toast(oops(e)));
   else if ('close' in d) $('#dlg').close();
   else if ('del' in d) del();
   else if ('addjob' in d) addTyped();
@@ -398,6 +420,8 @@ $('#dlg').addEventListener('change', e => {
   }
 });
 document.addEventListener('input', e => { if (e.target.id === 'find') { find = e.target.value; $('#hist').innerHTML = history(here()); } });
+document.addEventListener('change', e => { if (e.target.dataset.own) ownPicture(e.target); });
+document.addEventListener('error', e => { if (e.target.dataset && 'ownImg' in e.target.dataset) e.target.remove(); }, true);
 addEventListener('hashchange', render);
 
 /* ---- start ---- */

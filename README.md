@@ -1,4 +1,4 @@
-<!-- Vehicle log, version 1.4, 2026-12-30 -->
+<!-- Vehicle log, version 1.5, 2026-12-31 -->
 # Vehicle log
 
 A log for vehicles and yard machines: work done, fuel used, and reminders by miles, hours or date.
