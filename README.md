@@ -7,6 +7,6 @@ It is a web page, so the same app opens on iPhone, Android, tablets and computer
 - `data/seed.js` holds the starting machines and service schedules, with where the intervals came from.
 - `test/` checks the calculations. Run `node --test test/logic.test.js`.
 
-The app runs as a private Claude artifact and saves to that artifact's database. Entries, VINs and serial
+The app runs as a private Claude artifact and saves to that artifact's database. Entries, photos, VINs and serial
 numbers are kept there and never in this repository. All saving goes through `put`, `del` and `start`
 in `app.js`, so the storage can be swapped later.

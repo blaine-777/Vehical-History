@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Vehicle log</title>
-<meta name="claude:search" content="A maintenance and fuel log for vehicles and yard machines. Record each service, fill-up and odometer or hour-meter reading, and see which jobs are due by miles, hours or date. Orange header, one card per machine with a drawn side view and an odometer. Also called a garage log, service record or car maintenance tracker.">
+<meta name="claude:search" content="A maintenance and fuel log for vehicles and yard machines. Record each service, fill-up and odometer or hour-meter reading, and see which jobs are due by miles, hours or date. Orange header, photos of plates and receipts, one card per machine with a drawn side view and an odometer. Also called a garage log, service record or car maintenance tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -48,6 +48,7 @@ input,select,textarea{width:100%;min-height:46px;border:1.5px solid light-dark(#
 .hint{font-weight:400;font-size:14px;color:var(--soft)}
 .err{background:var(--yel);color:#17181a;padding:10px 12px;border-radius:6px;font-weight:500}
 .chip{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border-radius:6px;padding-left:12px;font-weight:500}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:12px}.pics:empty{display:none}.pics button{padding:0;overflow:hidden;text-align:left;display:flex;flex-direction:column}.pics img{width:100%;height:100px;object-fit:cover;display:block;background:var(--line)}.pics span{padding:7px 10px;font-size:15px;line-height:1.25}
 #toast{position:fixed;inset:auto 16px 86px;margin:auto;max-width:460px;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 8px 6px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:9}#toast button{background:none;text-decoration:underline}
 [hidden]{display:none!important}
 </style></head><body>

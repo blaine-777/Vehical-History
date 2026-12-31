@@ -9,8 +9,8 @@ const U = v => v.unit === 'hr' ? 'hours' : 'miles';
 const amt = (n, v) => `${num(n, v.unit === 'hr' ? 1 : 0)} ${U(v)}`;
 const has = Logic.has;
 
-let db = null, downloads = null, dlg = null, note = '', shown = false;
-const data = { vehicles: [], jobs: [], log: [], parts: [] }, got = {};
+let db = null, downloads = null, assets = null, dlg = null, note = '', shown = false;
+const data = { vehicles: [], jobs: [], log: [], parts: [], photos: [] }, got = {};
 const veh = id => data.vehicles.find(v => v.id === id);
 const jobsOf = v => data.jobs.filter(j => j.v === v.id).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 const statusOf = j => Logic.status(j, veh(j.v).unit, data.log, today());
@@ -20,10 +20,11 @@ const COMMON = {
   work: ['Battery', 'Belts', 'Brake pads and rotors', 'Engine oil and filter', 'Air filter', 'Fuel filter', 'Hoses', 'Lights', 'Tires', 'Wiper blades', 'Welding or body repair'],
   by: ['Me', 'Dealer', 'Local shop'],
   parts: ['Engine oil', 'Oil filter', 'Air filter', 'Fuel filter', 'Coolant', 'Grease', 'Hydraulic fluid', 'Spark plugs', 'Blades', 'Battery'],
+  label: ['VIN plate', 'Model and serial number plate', 'Engine label', 'Door sticker', 'Receipt', 'Odometer or hour meter'],
   place: [], fuelType: ['Regular gas', 'Mid-grade gas', 'Premium gas', 'Ethanol-free gas', 'Diesel', 'Off-road diesel'],
 };
 const uniq = a => [...new Map(a.filter(Boolean).map(x => [x.trim().toLowerCase(), x.trim()])).values()].sort((a, b) => a.localeCompare(b));
-const choices = f => uniq([...COMMON[f], ...(f === 'parts' ? data.parts.map(p => p.name) : []), ...data.log.map(e => e[f]).filter(x => typeof x === 'string'), ...(f === 'fuelType' ? data.vehicles.map(v => v.fuelType) : f === 'by' ? data.vehicles.flatMap(v => v.people || []) : [])]);
+const choices = f => uniq([...COMMON[f], ...(f === 'parts' ? data.parts.map(p => p.name) : f === 'label' ? data.photos.map(p => p.label) : []), ...data.log.map(e => e[f]).filter(x => typeof x === 'string'), ...(f === 'fuelType' ? data.vehicles.map(v => v.fuelType) : f === 'by' ? data.vehicles.flatMap(v => v.people || []) : [])]);
 const otherWork = v => { const own = new Set(jobsOf(v).map(j => j.name.toLowerCase())); return uniq([...COMMON.work, ...data.log.flatMap(e => e.other || [])]).filter(n => !own.has(n.toLowerCase())); };
 
 /* Side views, drawn facing right. */
@@ -89,6 +90,24 @@ function fuelTab(v) {
   return `<div class="figs"><div><b>${f.avg == null ? 'None yet' : r(f.avg)}</b>Average ${u}</div><div><b>${num(f.yearGallons, 1)}</b>Gallons in ${y}</div><div><b>${money(f.yearCost)}</b>Fuel cost in ${y}</div></div>
   ${f.avg == null ? `<p class="soft">Usage shows after two full fill-ups with a reading.</p>` : ''}<ul>${f.fills.slice().reverse().map(e => `<li><div class="row"><div class="grow"><b>${num(e.gallons, 3)} gallons${f.rate[e.id] ? `, ${r(f.rate[e.id])} ${u}` : ''}</b><div class="soft">${[day(e.date), has(e.meter) && amt(e.meter, v), has(e.cost) && money(e.cost), e.fuelType, e.place, e.full === false && 'part fill'].filter(Boolean).map(esc).join(', ')}</div>${e.note ? `<div class="small">${esc(e.note)}</div>` : ''}</div><button class="text" data-do="edit" data-id="${esc(e.id)}">Edit</button></div></li>`).join('') || '<li class="soft">No fill-ups yet. Tap Add fuel at your next one.</li>'}</ul>`;
 }
+const src = p => '/_blob/' + encodeURIComponent(p.asset);
+function photos(v) {
+  const l = data.photos.filter(p => p.v === v.id).sort((a, b) => (a.label || '').localeCompare(b.label || ''));
+  if (!l.length && !assets) return '';
+  return `<section><h2>Photos</h2><div class="pics">${l.map(p => `<button data-do="photo" data-id="${esc(p.id)}"><img src="${esc(src(p))}" alt="" loading="lazy"><span>${esc(p.label)}</span></button>`).join('')}</div>${assets ? `<button data-do="photo" data-v="${esc(v.id)}">Add a photo</button>` : ''}</section>`;
+}
+// Redraws the picture as a JPEG up to 2400 pixels: small enough to store, sharp enough to read a plate.
+// That also drops the location a phone hides in its photos.
+async function shrink(file) {
+  const url = URL.createObjectURL(file), im = new Image();
+  try {
+    im.src = url; await im.decode();
+    const k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .88)); if (!b) throw Error(); return b;
+  } catch { throw Error('That picture could not be opened. Try a different one.'); } finally { URL.revokeObjectURL(url); }
+}
 function partsTab(v) {
   const l = data.parts.filter(p => p.v === v.id).sort((a, b) => a.name.localeCompare(b.name));
   return `<p class="soft">Keep the numbers for parts you buy again, like filters, belts and blades.</p><ul>${l.map(p => `<li><div class="row"><div class="grow"><b>${esc(p.name)}</b>${p.number ? `<div>Part number: ${esc(p.number)}</div>` : ''}${p.serial ? `<div>Serial number: ${esc(p.serial)}</div>` : ''}<div class="soft">${[p.brand, p.where, has(p.cost) && money(p.cost), p.date && 'put on ' + day(p.date), has(p.meter) && 'at ' + amt(p.meter, v)].filter(Boolean).map(esc).join(', ')}</div>${p.note ? `<div class="small">${esc(p.note)}</div>` : ''}</div><button class="text" data-do="part" data-id="${esc(p.id)}">Edit</button></div></li>`).join('')}</ul><button data-do="part" data-v="${esc(v.id)}">Add a part</button>`;
@@ -98,13 +117,14 @@ function machine(v) {
   $('#head').innerHTML = `<button class="text" data-go="">All machines</button><h1>${esc(v.name)}</h1><p>${esc(v.detail || '')}</p>`;
   const T = { jobs: 'Schedule', history: 'Work done', fuel: 'Fuel', parts: 'Parts' }, js = ranked(jobsOf(v)), un = js.filter(x => x.s.state === 'unset').length, c = Logic.current(v.id, data.log);
   $('#main').innerHTML = `<section><div class="cards"><div class="card">${art(v)}</div><div class="card">${odo(v)}<p>${v.model ? `Model: ${esc(v.model)}<br>` : ''}${v.unit === 'mi' ? 'VIN' : 'Serial number'}: ${v.vin ? esc(v.vin) : '<span class="soft">not entered</span>'}${[['engine', 'Engine'], ['oil', 'Oil'], ['tires', 'Tires'], ['fuelType', 'Fuel']].map(([k, l]) => v[k] ? `<br>${l}: ${esc(v[k])}` : '').join('')}</p><button data-do="vehicle" data-id="${esc(v.id)}">${v.vin ? 'Edit details' : `Add ${v.unit === 'mi' ? 'VIN' : 'model and serial number'}`}</button></div></div></section>
+  ${photos(v)}
   <nav class="tabs" role="tablist">${Object.keys(T).map(k => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${T[k]}</button>`).join('')}</nav>
   ${tab === 'jobs' ? `<section>${un && c ? `<p>${un} ${un === 1 ? 'job has' : 'jobs have'} no “last done” yet. Set each one, or count them all from today’s reading.</p><p style="margin:10px 0"><button data-do="startall" data-v="${esc(v.id)}">Count all from ${amt(c.meter, v)}</button></p>` : ''}<ul>${js.map(x => jobRow(x)).join('') || '<li class="soft">No scheduled jobs yet.</li>'}</ul><button data-do="job" data-v="${esc(v.id)}">Add a scheduled job</button></section>`
   : tab === 'history' ? `<section><label>Search work done<input id="find" type="search" value="${esc(find)}"></label><ul id="hist" style="margin-top:14px">${history(v)}</ul></section>` : tab === 'parts' ? `<section>${partsTab(v)}</section>` : `<section>${fuelTab(v)}</section>`}`;
 }
 const here = () => { const m = /^#m-(.+)$/.exec(location.hash); return m && veh(m[1]); };
 function render() {
-  if (!got.vehicles || !got.jobs || !got.log || !got.parts) return;
+  if (!got.vehicles || !got.jobs || !got.log || !got.parts || !got.photos) return;
   const v = here(), f = document.activeElement?.id === 'find' ? document.activeElement.selectionStart : null;
   $('#bar').hidden = !data.vehicles.length;
   v ? machine(v) : home();
@@ -201,6 +221,15 @@ const KIND = {
       return { v: data.parts.find(p => p.id === a.id)?.v || a.v, name, number: val('number'), serial: val('serial'), brand: picked('brand'), where: picked('where'), cost: number('cost', 'the cost'), date, meter: number('meter', 'the reading'), note: val('note') };
     },
   },
+  photo: {
+    title: a => a.id ? 'Photo' : 'Add a photo',
+    html(a) { const p = data.photos.find(p => p.id === a.id) || {}, v = veh(p.v || a.v); return `<p>${esc(v.name)}</p>${a.id ? `<img src="${esc(src(p))}" alt="${esc(p.label)}" style="width:100%;border-radius:6px">` : `<label>Take or choose a photo<input type="file" id="f-file" accept="image/*"></label>`}${F.pick('label', 'What it shows', choices('label'), p.label)}${F.note(p.note)}`; },
+    read(a) {
+      const p = data.photos.find(p => p.id === a.id), file = $('#f-file')?.files[0], label = picked('label');
+      if (!p && !file) throw Error('Take or choose a photo first.'); if (!label) throw Error('Choose what the photo shows.');
+      return { v: p?.v || a.v, asset: p?.asset, date: p?.date || today(), label, note: val('note'), file };
+    },
+  },
   vehicle: {
     title: a => a.id ? 'Machine details' : 'Add a machine',
     html(a) { const v = veh(a.id) || {}, sel = (id, l, os, x) => `<label>${l}<select id="f-${id}">${os.map(([k, t]) => `<option value="${k}"${k === x ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`; return F.t('name', 'Name', v.name) + F.t('detail', 'Year and make', v.detail) + F.t('model', 'Model number or trim', v.model) + F.t('vin', 'VIN or serial number', v.vin, 'autocapitalize="characters" spellcheck="false"') + F.t('engine', 'Engine', v.engine) + `<div class="two">${F.t('oil', 'Oil type and amount', v.oil)}${F.t('tires', 'Tire size', v.tires)}</div>` + `<div class="two">${sel('unit', 'Tracked by', [['mi', 'Miles'], ['hr', 'Hours']], v.unit)}${sel('art', 'Picture', [['van', 'Van or car'], ['truck', 'Truck'], ['mower', 'Mower'], ['tractor', 'Tractor']], v.art)}</div>` + F.pick('fuelType', 'Usual fuel', choices('fuelType'), v.fuelType) + F.note(v.note); },
@@ -212,11 +241,11 @@ const KIND = {
     warn(o) { return o.unit === 'mi' && o.vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(o.vin) ? 'A VIN has 17 letters and numbers, with no I, O or Q. Check it, or tap Save again to keep it as typed.' : ''; },
   },
 };
-const COL = { fuel: 'log', service: 'log', reading: 'log', last: 'jobs', job: 'jobs', part: 'parts', vehicle: 'vehicles' };
+const COL = { fuel: 'log', service: 'log', reading: 'log', last: 'jobs', job: 'jobs', part: 'parts', photo: 'photos', vehicle: 'vehicles' };
 
 function openDlg(kind, args = {}, vals) {
   dlg = { kind, args, sure: '', jobs: vals?.jobs };
-  const k = KIND[kind], canDel = args.id && (COL[kind] === 'log' || kind === 'job' || kind === 'part' || (kind === 'vehicle' && ![...data.log, ...data.parts].some(e => e.v === args.id)));
+  const k = KIND[kind], canDel = args.id && (COL[kind] === 'log' || kind === 'job' || kind === 'part' || kind === 'photo' || (kind === 'vehicle' && ![...data.log, ...data.parts, ...data.photos].some(e => e.v === args.id)));
   $('#dlg').innerHTML = `<form novalidate><h2 id="dlgt">${k.title(args)}</h2>${k.html(args)}<p class="err" id="err" role="alert" hidden></p><div class="row"><button class="go grow" id="save">Save</button><button type="button" data-close>Cancel</button>${canDel ? '<button type="button" class="bad" data-del>Delete</button>' : ''}</div></form>`;
   if (vals) for (const [id, x] of vals.f) { const el = document.getElementById(id); if (el) el.type === 'checkbox' ? el.checked = x : el.value = x; }
   k.after?.(args);
@@ -224,7 +253,7 @@ function openDlg(kind, args = {}, vals) {
   $('#dlg').showModal();
 }
 const fail = m => { $('#err').textContent = m; $('#err').hidden = false; $('#err').scrollIntoView({ block: 'nearest' }); };
-const oops = e => e?.code === 'quota_exceeded' ? 'The log is full, so nothing was saved.' : e?.code === 'invalid_argument' ? 'You can view this log but not change it.' : 'That did not save. Check your connection and try again.';
+const oops = e => e?.code === 'quota_exceeded' ? 'The log is full, so nothing was saved.' : e?.code === 'invalid_argument' ? 'You can view this log but not change it.' : e?.code === 'quota_or_state' ? 'There is no room for more photos.' : 'That did not save. Check your connection and try again.';
 async function put(col, id, o) { await (id ? db.doc(`${col}/${id}`) : db.collection(col).doc()).set(clean(o)); }
 
 async function save() {
@@ -234,12 +263,21 @@ async function save() {
   if (COL[kind] === 'log') { const b = Logic.oddReading(o.v, veh(o.v).unit, o.date, o.meter, data.log, args.id); if (b) w = `That is ${b.dir} than the ${amt(b.than.meter, veh(o.v))} logged on ${day(b.than.date)}. Check it, or tap Save again to keep it.`; }
   if (w && dlg.sure !== w) { dlg.sure = w; return fail(w); }
   $('#save').disabled = true;
-  try { await put(COL[kind], args.id, o); $('#dlg').close(); toast('Saved'); }
-  catch (e) { if ($('#save')) $('#save').disabled = false; fail(oops(e)); }
+  try {
+    if (kind === 'photo') {
+      const { file, ...row } = o; o = row;
+      if (file) { let b; try { b = await shrink(file); } catch (e) { $('#save').disabled = false; return fail(e.message); } o.asset = (await assets.upload(b)).id; }
+    }
+    await put(COL[kind], args.id, o); $('#dlg').close(); toast('Saved');
+  } catch (e) { if ($('#save')) $('#save').disabled = false; fail(oops(e)); }
 }
 async function del() {
   const { kind, args } = dlg, col = COL[kind], { id, ...old } = data[col].find(x => x.id === args.id);
-  try { await db.doc(`${col}/${id}`).delete(); $('#dlg').close(); if (kind === 'vehicle') location.hash = ''; toast('Deleted', () => put(col, id, old)); } catch (e) { fail(oops(e)); }
+  try { await db.doc(`${col}/${id}`).delete(); $('#dlg').close(); if (kind === 'vehicle') location.hash = ''; 
+    // The picture itself goes once the chance to undo has passed.
+    const drop = kind === 'photo' && assets ? setTimeout(() => assets.delete(old.asset).catch(() => {}), 12000) : 0;
+    toast('Deleted', () => { clearTimeout(drop); return put(col, id, old); });
+  } catch (e) { fail(oops(e)); }
 }
 let tt; function toast(m, undo) {
   clearTimeout(tt); const t = $('#toast'); t.textContent = m; t.hidden = false;
@@ -295,7 +333,7 @@ addEventListener('hashchange', render);
 /* ---- start ---- */
 let held = null;
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ tab, dlg: dlg && { kind: dlg.kind, args: dlg.args, vals: { jobs: dlg.jobs, f: [...$('#dlg').querySelectorAll('input,select,textarea')].map(e => [e.id, e.type === 'checkbox' ? e.checked : e.value]) } } }));
+hot?.snapshot?.(() => ({ tab, dlg: dlg && { kind: dlg.kind, args: dlg.args, vals: { jobs: dlg.jobs, f: [...$('#dlg').querySelectorAll('input:not([type=file]),select,textarea')].map(e => [e.id, e.type === 'checkbox' ? e.checked : e.value]) } } }));
 async function start(s) {
   if (s?.tab) tab = s.tab; held = s?.dlg || null;
   const say = m => { note = m; shown ? render() : $('#head p').textContent = m; };
@@ -305,10 +343,10 @@ async function start(s) {
   for (const col of Object.keys(data)) db.collection(col).onSnapshot(q => {
     data[col] = q.docs.map(d => ({ ...d.data(), id: d.id }));
     if (col === 'vehicles') data[col].sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
-    if (!q.metadata.fromCache) { got[col] = 1; if (got.vehicles && got.jobs && got.log && got.parts) { clearTimeout(slow); note = ''; } }
+    if (!q.metadata.fromCache) { got[col] = 1; if (got.vehicles && got.jobs && got.log && got.parts && got.photos) { clearTimeout(slow); note = ''; } }
     render();
   }, () => { clearTimeout(slow); say('Lost the connection to your saved log. Close this page and open it again.'); });
-  downloads = await window.claude.use('downloads'); render();
+  for (const [n, set] of [['assets', x => assets = x], ['downloads', x => downloads = x]]) window.claude.use(n).then(x => { set(x); render(); }, () => {});
 }
 hot?.ready ? hot.ready(start) : start(hot?.data);
 }
