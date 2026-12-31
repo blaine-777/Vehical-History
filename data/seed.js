@@ -2,8 +2,8 @@
 // Intervals come from: Toyota's Sienna guides, dieselhub.com (LB7 Duramax), Husqvarna's ride-on guide and
 // Kubota's BX-series table. "Common practice" marks the few that don't. VIN lookups will replace these.
 const vehicles = {
-  van: { name: 'Van', detail: '2012 Toyota Sienna', unit: 'mi', art: 'van', fuelType: 'Regular gas' },
-  truck: { name: 'Truck', detail: '2001 Chevy Silverado 2500 HD diesel, crew cab', unit: 'mi', art: 'truck', fuelType: 'Diesel' },
+  van: { name: 'Van', detail: '2012 Toyota Sienna', unit: 'mi', art: 'van', oil: '0W-20', fuelType: 'Regular gas' },
+  truck: { name: 'Truck', detail: '2001 Chevy Silverado 2500 HD diesel, crew cab', unit: 'mi', art: 'truck', engine: '6.6 Duramax diesel', fuelType: 'Diesel' },
   mower: { name: 'Mower', detail: 'Husqvarna zero-turn', unit: 'hr', art: 'mower', fuelType: 'Regular gas' },
   tractor: { name: 'Tractor', detail: 'Kubota with loader and backhoe', unit: 'hr', art: 'tractor', fuelType: 'Diesel' },
 };

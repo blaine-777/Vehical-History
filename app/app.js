@@ -10,7 +10,7 @@ const amt = (n, v) => `${num(n, v.unit === 'hr' ? 1 : 0)} ${U(v)}`;
 const has = Logic.has;
 
 let db = null, downloads = null, dlg = null, note = '', shown = false;
-const data = { vehicles: [], jobs: [], log: [] }, got = {};
+const data = { vehicles: [], jobs: [], log: [], parts: [] }, got = {};
 const veh = id => data.vehicles.find(v => v.id === id);
 const jobsOf = v => data.jobs.filter(j => j.v === v.id).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 const statusOf = j => Logic.status(j, veh(j.v).unit, data.log, today());
@@ -23,7 +23,7 @@ const COMMON = {
   place: [], fuelType: ['Regular gas', 'Mid-grade gas', 'Premium gas', 'Ethanol-free gas', 'Diesel', 'Off-road diesel'],
 };
 const uniq = a => [...new Map(a.filter(Boolean).map(x => [x.trim().toLowerCase(), x.trim()])).values()].sort((a, b) => a.localeCompare(b));
-const choices = f => uniq([...COMMON[f], ...data.log.map(e => e[f]).filter(x => typeof x === 'string'), ...(f === 'fuelType' ? data.vehicles.map(v => v.fuelType) : f === 'by' ? data.vehicles.flatMap(v => v.people || []) : [])]);
+const choices = f => uniq([...COMMON[f], ...(f === 'parts' ? data.parts.map(p => p.name) : []), ...data.log.map(e => e[f]).filter(x => typeof x === 'string'), ...(f === 'fuelType' ? data.vehicles.map(v => v.fuelType) : f === 'by' ? data.vehicles.flatMap(v => v.people || []) : [])]);
 const otherWork = v => { const own = new Set(jobsOf(v).map(j => j.name.toLowerCase())); return uniq([...COMMON.work, ...data.log.flatMap(e => e.other || [])]).filter(n => !own.has(n.toLowerCase())); };
 
 /* Side views, drawn facing right. */
@@ -89,18 +89,22 @@ function fuelTab(v) {
   return `<div class="figs"><div><b>${f.avg == null ? 'None yet' : r(f.avg)}</b>Average ${u}</div><div><b>${num(f.yearGallons, 1)}</b>Gallons in ${y}</div><div><b>${money(f.yearCost)}</b>Fuel cost in ${y}</div></div>
   ${f.avg == null ? `<p class="soft">Usage shows after two full fill-ups with a reading.</p>` : ''}<ul>${f.fills.slice().reverse().map(e => `<li><div class="row"><div class="grow"><b>${num(e.gallons, 3)} gallons${f.rate[e.id] ? `, ${r(f.rate[e.id])} ${u}` : ''}</b><div class="soft">${[day(e.date), has(e.meter) && amt(e.meter, v), has(e.cost) && money(e.cost), e.fuelType, e.place, e.full === false && 'part fill'].filter(Boolean).map(esc).join(', ')}</div>${e.note ? `<div class="small">${esc(e.note)}</div>` : ''}</div><button class="text" data-do="edit" data-id="${esc(e.id)}">Edit</button></div></li>`).join('') || '<li class="soft">No fill-ups yet. Tap Add fuel at your next one.</li>'}</ul>`;
 }
+function partsTab(v) {
+  const l = data.parts.filter(p => p.v === v.id).sort((a, b) => a.name.localeCompare(b.name));
+  return `<p class="soft">Keep the numbers for parts you buy again, like filters, belts and blades.</p><ul>${l.map(p => `<li><div class="row"><div class="grow"><b>${esc(p.name)}</b>${p.number ? `<div>Part number: ${esc(p.number)}</div>` : ''}${p.serial ? `<div>Serial number: ${esc(p.serial)}</div>` : ''}<div class="soft">${[p.brand, p.where, has(p.cost) && money(p.cost), p.date && 'put on ' + day(p.date), has(p.meter) && 'at ' + amt(p.meter, v)].filter(Boolean).map(esc).join(', ')}</div>${p.note ? `<div class="small">${esc(p.note)}</div>` : ''}</div><button class="text" data-do="part" data-id="${esc(p.id)}">Edit</button></div></li>`).join('')}</ul><button data-do="part" data-v="${esc(v.id)}">Add a part</button>`;
+}
 let tab = 'jobs';
 function machine(v) {
   $('#head').innerHTML = `<button class="text" data-go="">All machines</button><h1>${esc(v.name)}</h1><p>${esc(v.detail || '')}</p>`;
-  const T = { jobs: 'Schedule', history: 'Work done', fuel: 'Fuel' }, js = ranked(jobsOf(v)), un = js.filter(x => x.s.state === 'unset').length, c = Logic.current(v.id, data.log);
-  $('#main').innerHTML = `<section><div class="cards"><div class="card">${art(v)}</div><div class="card">${odo(v)}<p>${v.model ? `Model: ${esc(v.model)}<br>` : ''}${v.unit === 'mi' ? 'VIN' : 'Serial number'}: ${v.vin ? esc(v.vin) : '<span class="soft">not entered</span>'}${v.fuelType ? `<br>Fuel: ${esc(v.fuelType)}` : ''}</p><button data-do="vehicle" data-id="${esc(v.id)}">${v.vin ? 'Edit details' : `Add ${v.unit === 'mi' ? 'VIN' : 'model and serial number'}`}</button></div></div></section>
+  const T = { jobs: 'Schedule', history: 'Work done', fuel: 'Fuel', parts: 'Parts' }, js = ranked(jobsOf(v)), un = js.filter(x => x.s.state === 'unset').length, c = Logic.current(v.id, data.log);
+  $('#main').innerHTML = `<section><div class="cards"><div class="card">${art(v)}</div><div class="card">${odo(v)}<p>${v.model ? `Model: ${esc(v.model)}<br>` : ''}${v.unit === 'mi' ? 'VIN' : 'Serial number'}: ${v.vin ? esc(v.vin) : '<span class="soft">not entered</span>'}${[['engine', 'Engine'], ['oil', 'Oil'], ['tires', 'Tires'], ['fuelType', 'Fuel']].map(([k, l]) => v[k] ? `<br>${l}: ${esc(v[k])}` : '').join('')}</p><button data-do="vehicle" data-id="${esc(v.id)}">${v.vin ? 'Edit details' : `Add ${v.unit === 'mi' ? 'VIN' : 'model and serial number'}`}</button></div></div></section>
   <nav class="tabs" role="tablist">${Object.keys(T).map(k => `<button role="tab" aria-selected="${tab === k}" data-tab="${k}">${T[k]}</button>`).join('')}</nav>
   ${tab === 'jobs' ? `<section>${un && c ? `<p>${un} ${un === 1 ? 'job has' : 'jobs have'} no “last done” yet. Set each one, or count them all from today’s reading.</p><p style="margin:10px 0"><button data-do="startall" data-v="${esc(v.id)}">Count all from ${amt(c.meter, v)}</button></p>` : ''}<ul>${js.map(x => jobRow(x)).join('') || '<li class="soft">No scheduled jobs yet.</li>'}</ul><button data-do="job" data-v="${esc(v.id)}">Add a scheduled job</button></section>`
-  : tab === 'history' ? `<section><label>Search work done<input id="find" type="search" value="${esc(find)}"></label><ul id="hist" style="margin-top:14px">${history(v)}</ul></section>` : `<section>${fuelTab(v)}</section>`}`;
+  : tab === 'history' ? `<section><label>Search work done<input id="find" type="search" value="${esc(find)}"></label><ul id="hist" style="margin-top:14px">${history(v)}</ul></section>` : tab === 'parts' ? `<section>${partsTab(v)}</section>` : `<section>${fuelTab(v)}</section>`}`;
 }
 const here = () => { const m = /^#m-(.+)$/.exec(location.hash); return m && veh(m[1]); };
 function render() {
-  if (!got.vehicles || !got.jobs || !got.log) return;
+  if (!got.vehicles || !got.jobs || !got.log || !got.parts) return;
   const v = here(), f = document.activeElement?.id === 'find' ? document.activeElement.selectionStart : null;
   $('#bar').hidden = !data.vehicles.length;
   v ? machine(v) : home();
@@ -189,22 +193,30 @@ const KIND = {
       const { id, ...rest } = j; return { ...rest, v: j.v || a.v, name, every: every || null, months: months || null, lastMeter: number('lastMeter', 'the last reading'), lastDate: val('lastDate'), note: val('note'), on: $('#f-on').checked };
     },
   },
+  part: {
+    title: a => a.id ? 'Edit part' : 'Add a part',
+    html(a) { const p = data.parts.find(p => p.id === a.id) || {}, v = veh(p.v || a.v); return `<p>${esc(v.name)}</p>${F.pick('name', 'Part', choices('parts'), p.name)}<div class="two">${F.t('number', 'Part number', p.number)}${F.t('serial', 'Serial number', p.serial)}</div>${F.pick('brand', 'Brand', uniq(data.parts.map(p => p.brand)), p.brand)}${F.pick('where', 'Where you got it', uniq(data.parts.map(p => p.where)), p.where)}${F.n('cost', 'Cost ($)', p.cost)}<div class="two"><label>Date put on<input type="date" id="f-pdate" max="${today()}" value="${esc(p.date || '')}"></label>${F.n('meter', `Put on at (${U(v)})`, p.meter)}</div>${F.note(p.note)}`; },
+    read(a) {
+      const name = picked('name'), date = val('pdate'); if (!name) throw Error('Choose the part.'); if (date > today()) throw Error('That date is in the future.');
+      return { v: data.parts.find(p => p.id === a.id)?.v || a.v, name, number: val('number'), serial: val('serial'), brand: picked('brand'), where: picked('where'), cost: number('cost', 'the cost'), date, meter: number('meter', 'the reading'), note: val('note') };
+    },
+  },
   vehicle: {
     title: a => a.id ? 'Machine details' : 'Add a machine',
-    html(a) { const v = veh(a.id) || {}, sel = (id, l, os, x) => `<label>${l}<select id="f-${id}">${os.map(([k, t]) => `<option value="${k}"${k === x ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`; return F.t('name', 'Name', v.name) + F.t('detail', 'Year and make', v.detail) + F.t('model', 'Model number or trim', v.model) + F.t('vin', 'VIN or serial number', v.vin, 'autocapitalize="characters" spellcheck="false"') + `<div class="two">${sel('unit', 'Tracked by', [['mi', 'Miles'], ['hr', 'Hours']], v.unit)}${sel('art', 'Picture', [['van', 'Van or car'], ['truck', 'Truck'], ['mower', 'Mower'], ['tractor', 'Tractor']], v.art)}</div>` + F.pick('fuelType', 'Usual fuel', choices('fuelType'), v.fuelType) + F.note(v.note); },
+    html(a) { const v = veh(a.id) || {}, sel = (id, l, os, x) => `<label>${l}<select id="f-${id}">${os.map(([k, t]) => `<option value="${k}"${k === x ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`; return F.t('name', 'Name', v.name) + F.t('detail', 'Year and make', v.detail) + F.t('model', 'Model number or trim', v.model) + F.t('vin', 'VIN or serial number', v.vin, 'autocapitalize="characters" spellcheck="false"') + F.t('engine', 'Engine', v.engine) + `<div class="two">${F.t('oil', 'Oil type and amount', v.oil)}${F.t('tires', 'Tire size', v.tires)}</div>` + `<div class="two">${sel('unit', 'Tracked by', [['mi', 'Miles'], ['hr', 'Hours']], v.unit)}${sel('art', 'Picture', [['van', 'Van or car'], ['truck', 'Truck'], ['mower', 'Mower'], ['tractor', 'Tractor']], v.art)}</div>` + F.pick('fuelType', 'Usual fuel', choices('fuelType'), v.fuelType) + F.note(v.note); },
     read(a) {
       const v = veh(a.id) || { order: data.vehicles.length + 1 }, name = val('name'), vin = val('vin').toUpperCase(), unit = val('unit');
       if (!name) throw Error('Give it a name.');
-      const { id, ...rest } = v; return { ...rest, name, detail: val('detail'), model: val('model'), vin, unit, art: val('art'), fuelType: picked('fuelType'), note: val('note') };
+      const { id, ...rest } = v; return { ...rest, name, detail: val('detail'), model: val('model'), vin, unit, engine: val('engine'), oil: val('oil'), tires: val('tires'), art: val('art'), fuelType: picked('fuelType'), note: val('note') };
     },
     warn(o) { return o.unit === 'mi' && o.vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(o.vin) ? 'A VIN has 17 letters and numbers, with no I, O or Q. Check it, or tap Save again to keep it as typed.' : ''; },
   },
 };
-const COL = { fuel: 'log', service: 'log', reading: 'log', last: 'jobs', job: 'jobs', vehicle: 'vehicles' };
+const COL = { fuel: 'log', service: 'log', reading: 'log', last: 'jobs', job: 'jobs', part: 'parts', vehicle: 'vehicles' };
 
 function openDlg(kind, args = {}, vals) {
   dlg = { kind, args, sure: '', jobs: vals?.jobs };
-  const k = KIND[kind], canDel = args.id && (COL[kind] === 'log' || kind === 'job' || (kind === 'vehicle' && !data.log.some(e => e.v === args.id)));
+  const k = KIND[kind], canDel = args.id && (COL[kind] === 'log' || kind === 'job' || kind === 'part' || (kind === 'vehicle' && ![...data.log, ...data.parts].some(e => e.v === args.id)));
   $('#dlg').innerHTML = `<form novalidate><h2 id="dlgt">${k.title(args)}</h2>${k.html(args)}<p class="err" id="err" role="alert" hidden></p><div class="row"><button class="go grow" id="save">Save</button><button type="button" data-close>Cancel</button>${canDel ? '<button type="button" class="bad" data-del>Delete</button>' : ''}</div></form>`;
   if (vals) for (const [id, x] of vals.f) { const el = document.getElementById(id); if (el) el.type === 'checkbox' ? el.checked = x : el.value = x; }
   k.after?.(args);
@@ -293,7 +305,7 @@ async function start(s) {
   for (const col of Object.keys(data)) db.collection(col).onSnapshot(q => {
     data[col] = q.docs.map(d => ({ ...d.data(), id: d.id }));
     if (col === 'vehicles') data[col].sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
-    if (!q.metadata.fromCache) { got[col] = 1; if (got.vehicles && got.jobs && got.log) { clearTimeout(slow); note = ''; } }
+    if (!q.metadata.fromCache) { got[col] = 1; if (got.vehicles && got.jobs && got.log && got.parts) { clearTimeout(slow); note = ''; } }
     render();
   }, () => { clearTimeout(slow); say('Lost the connection to your saved log. Close this page and open it again.'); });
   downloads = await window.claude.use('downloads'); render();
