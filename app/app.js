@@ -23,7 +23,7 @@ const COMMON = {
   place: [], fuelType: ['Regular gas', 'Mid-grade gas', 'Premium gas', 'Ethanol-free gas', 'Diesel', 'Off-road diesel'],
 };
 const uniq = a => [...new Map(a.filter(Boolean).map(x => [x.trim().toLowerCase(), x.trim()])).values()].sort((a, b) => a.localeCompare(b));
-const choices = f => uniq([...COMMON[f], ...data.log.map(e => e[f]).filter(x => typeof x === 'string'), ...(f === 'fuelType' ? data.vehicles.map(v => v.fuelType) : [])]);
+const choices = f => uniq([...COMMON[f], ...data.log.map(e => e[f]).filter(x => typeof x === 'string'), ...(f === 'fuelType' ? data.vehicles.map(v => v.fuelType) : f === 'by' ? data.vehicles.flatMap(v => v.people || []) : [])]);
 const otherWork = v => { const own = new Set(jobsOf(v).map(j => j.name.toLowerCase())); return uniq([...COMMON.work, ...data.log.flatMap(e => e.other || [])]).filter(n => !own.has(n.toLowerCase())); };
 
 /* Side views, drawn facing right. */
